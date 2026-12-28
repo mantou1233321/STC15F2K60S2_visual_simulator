@@ -149,12 +149,13 @@
 <!-- ======================= 内存可视化 ======================= -->
 <section class="mempane">
   <div class="panel-head">
-    <h2>存储器数据可视化</h2>
+    <h2>存储器与引脚</h2>
     <div class="tabs">
       <button class="tab active" data-space="iram">内部 RAM（256 字节）</button>
       <button class="tab" data-space="xram">片内 XRAM（1792 字节）</button>
       <button class="tab" data-space="sfr">SFR 区（128 个寄存器）</button>
       <button class="tab" data-space="flash">程序 Flash（61440 字节）</button>
+      <button class="tab" data-space="pins">引脚模拟</button>
     </div>
     <div class="radix" title="格子数值的显示进制">
       <span>数值显示</span>
@@ -174,6 +175,28 @@
     <span id="memSummary" class="muted"></span>
   </div>
   <div class="memviews">
+    <div id="grid-pins" class="gridview">
+      <div class="pin-controls">
+        <strong>GPIO 逻辑端口</strong>
+        <label>供电 <select id="pinV"><option>5</option><option>3.3</option></select> V</label>
+        <label>时钟 <input id="pinClock" type="number" min="0.001" max="100" step="any" value="12"> MHz</label>
+        <span>12T 估算 · 点击引脚查看波形</span>
+      </div>
+      <div class="pin-layout">
+        <div id="pinBank"></div>
+        <div class="pin-scope">
+          <div id="pinTitle"></div>
+          <div id="pinStats"></div>
+          <svg viewBox="0 0 440 104" role="img" aria-label="最近 80 个机器周期的电平波形">
+            <text x="4" y="20">H</text><text x="4" y="56">Z</text><text x="4" y="92">L</text>
+            <path stroke="#383f46" d="M24 16H424 M24 52H424 M24 88H424 M24 8V96 M124 8V96 M224 8V96 M324 8V96 M424 8V96"/>
+            <path id="pinWave" stroke="#35d07f" stroke-width="2" fill="none"/>
+          </svg>
+          <div class="pin-axis"><span>−80 周期</span><span>−40</span><span>现在</span></div>
+        </div>
+      </div>
+      <p class="muted">H 高 · L 低 · Z 高阻（电位未知）。仅根据 GPIO 锁存值与模式估算空载电位，未模拟外部电路、复用和封装。频率取最近完整周期，无有效周期显示 —。</p>
+    </div>
     <div id="grid-iram" class="gridview active"></div>
     <div id="grid-xram" class="gridview"></div>
     <div id="grid-sfr" class="gridview"></div>
@@ -208,6 +231,8 @@
 <script src="js/chips.js"></script>
 <script src="js/assembler.js"></script>
 <script src="js/cpu.js"></script>
+<script src="js/pins.js"></script>
+<script src="js/pin-view.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

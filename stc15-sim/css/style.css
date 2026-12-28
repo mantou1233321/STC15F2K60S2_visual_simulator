@@ -352,3 +352,24 @@ code { font-family: var(--mono); background: #262626; padding: 0 3px; border-rad
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 8px 16px 14px; color: #717171; font-size: 11.5px;
 }
+
+/* GPIO 监视器 */
+.tabs { flex-wrap: wrap; }
+.pin-active .legend, .pin-active .radix, .pin-active #memSummary { display: none; }
+.pin-controls { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.pin-controls span, .pin-axis { color: #aaa; font-size: 12px; }
+.pin-controls input, .pin-controls select { background: var(--bg); border: 1px solid #555; padding: 4px; border-radius: 4px; color: inherit; }
+#pinClock { width: 90px; }
+.pin-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+#pinBank { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+#pinBank button { background: var(--bg2); border: 1px solid var(--line); color: #ccc; cursor: pointer; padding: 6px 2px; font: 12px var(--mono); border-radius: 5px; }
+#pinBank button:hover, #pinBank [aria-pressed=true] { border-color: var(--accent); background: #1d3145; }
+#pinBank b { margin-left: 5px; color: var(--warn); }
+#pinBank [data-level=H] b { color: var(--accent2); }
+#pinBank [data-level=L] b { color: #83baff; }
+.pin-scope { padding: 12px; background: var(--bg); border-radius: 6px; font: 13px/1.8 var(--mono); }
+#pinStats, #pinTitle { white-space: pre-wrap; }
+#pinTitle { color: #88c4ff; font-size: 15px; }
+.pin-scope svg { width: 100%; display: block; fill: #aaa; }
+.pin-axis { display: flex; justify-content: space-between; padding: 0 3%; }
+@media (max-width: 1080px) { .pin-layout { grid-template-columns: 1fr; } }

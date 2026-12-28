@@ -46,6 +46,48 @@ function cpuOf(src, entry) {
 }
 function stepN(cpu, n) { for (let i = 0; i < n; i++) cpu.step(); }
 
+function tracePins(source, count) {
+  const { cpu } = cpuOf(source);
+  const monitor = new STC.PinMonitor();
+  monitor.reset(cpu);
+  for (let i = 0; i < count; i++) monitor.step(cpu, cpu.step().writes);
+  return { cpu, monitor, pin: monitor.pins['P1.0'] };
+}
+
+test('GPIO：端口复位及 P5 保留位', () => {
+  const { monitor } = tracePins('MOV P5,#0', 1);
+  eq(Object.keys(monitor.pins).length, 46);
+  eq(monitor.pins['P5.5'].level, 0);
+  ok(!monitor.pins['P5.6']);
+  eq(monitor.pins['P4.7'].level, 1);
+});
+
+test('GPIO：两条指令循环，按机器周期测量且历史有界', () => {
+  const { cpu, monitor, pin } = tracePins('LOOP: CPL P1.0\nSJMP LOOP', 1000);
+  eq(pin.edges, 500);
+  ok(pin.history.length <= 82);
+  eq(monitor.measure(pin, cpu.cycles, 12), { us: 6, hz: 1e6 / 6, duty: 50 });
+  eq(monitor.measure(pin, cpu.cycles, 6).us, 12);
+  cpu.reset();
+  monitor.reset(cpu);
+  eq(monitor.pins['P1.0'].edges, 0);
+});
+
+test('GPIO：非对称波形、重复写入和停振', () => {
+  const { cpu, monitor, pin } = tracePins('CLR P1.0\nCLR P1.0\nSETB P1.0\nCLR P1.0', 4);
+  eq(pin.edges, 3);
+  eq(monitor.measure(pin, cpu.cycles, 12).duty, 100 / 3);
+  eq(monitor.measure(pin, cpu.cycles + 6, 12), null);
+});
+
+test('GPIO：高阻输入、开漏释放及低电平驱动', () => {
+  const { monitor, pin } = tracePins('MOV P1M1,#3\nMOV P1M0,#5\nCLR P1.0', 3);
+  eq(pin.history.map(p => p.level), [1, 'Z', 0]);
+  eq(pin.edges, 0);
+  eq(monitor.pins['P1.1'].level, 'Z');
+  eq(monitor.pins['P1.2'].mode, 1);
+});
+
 /* ==========================================================================
  * 一、指令表自身
  * ======================================================================== */

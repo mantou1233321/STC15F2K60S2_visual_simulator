@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Tests: 57 unit + 153 browser](https://img.shields.io/badge/tests-57%20unit%20%2B%20153%20browser-blue.svg)
+![Tests: 61 unit + 156 browser](https://img.shields.io/badge/tests-61%20unit%20%2B%20156%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -18,6 +18,21 @@
 ![界面截图](stc15-sim/docs/screenshot.png)
 
 ## 功能
+
+**引脚模拟**
+
+在下方点击「引脚模拟」或打开 `index.html#pins`，选择 P1.0。汇编并运行以下方波示例：
+
+```asm
+LOOP: CPL P1.0
+      SJMP LOOP
+      END
+```
+
+- 在默认 12 MHz、标准 8051 12T 模型下，周期为 6 µs，频率约 166.67 kHz，占空比 50%。时钟设置只影响换算，运行速度滑块只控制每帧指令数。
+- 每条指令结束时按 Px、PxM1 和 PxM0 计算空载逻辑状态。H 取所选供电电压，L 为 0 V，高阻输入与开漏释放显示 Z。显示 P0～P4 和 P5.0～P5.5 的逻辑位，实际引出取决于封装。未模拟外部输入、负载、复用外设或真实 1T 时序。
+- 波形保留最近 80 个机器周期。频率根据最近两个同向边沿计算，进入高阻或连续两个测得周期无变化时清除读数。切换视图继续采样，复位清空历史。
+
 
 **执行控制**
 
@@ -115,12 +130,12 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 57 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 61 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
 浏览器集成自测：先启动 `serve.mjs`，再打开 `http://127.0.0.1:8099/test/ui-selftest.html`
-（153 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
+（156 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
 
 其中交叉校验结果：**长度 256/256、机器周期 256/256、助记符 256/256 全部一致（0 处差异）**。
 
@@ -271,12 +286,12 @@ A demo program is loaded by default; press `F8` to start stepping.
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 57 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 61 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
 Browser integration suite: start `serve.mjs`, then open
-`http://127.0.0.1:8099/test/ui-selftest.html` (153 checks: rendering, stepping, memory visualization,
+`http://127.0.0.1:8099/test/ui-selftest.html` (156 checks: rendering, stepping, memory visualization,
 scrollbars, Flash view, error paths, …).
 
 Cross-check result: **lengths 256/256, machine cycles 256/256, mnemonics 256/256 — zero differences.**

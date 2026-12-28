@@ -30,7 +30,7 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 57 unit checks + 153 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 61 unit checks + 156 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
 - **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
 
@@ -266,7 +266,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 57 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 61 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -281,12 +281,12 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    （[`8051Enthusiast/at51`](https://github.com/8051Enthusiast/at51)（MIT）长度表、
    `research/8051-opcodes.json`（Keil/Actel/Atmel/Intel 等 7 源交叉比对，含周期数））
    **长度 256/256、机器周期 256/256、助记符 256/256 全部一致，0 处差异**。
-5. **真实浏览器集成自测**（153 项）：用无头 Edge 通过 DOM 事件驱动界面，检查清单渲染、256/1792/128 个格子、
+5. **真实浏览器集成自测**（156 项）：用无头 Edge 通过 DOM 事件驱动界面，检查清单渲染、256/1792/128 个格子、
    PC 高亮、SP 标记、写入高亮、变化标记、寄存器读数、标签切换、悬停提示内容、错误路径，
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 57 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 61 项，失败 0 项
 ```
 
 ---
@@ -305,9 +305,9 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           57 项自动化测试
+│   ├── run-tests.mjs           61 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
-│   ├── ui-selftest.html        浏览器集成自测页（153 项）
+│   ├── ui-selftest.html        浏览器集成自测页（156 项）
 │   ├── ui-shot.html            截图辅助页
 │   └── run-ui-test.cmd         一键跑自测 + 截图（需先启动 serve.mjs）
 ├── tools/gen-sfr-data.mjs      由权威 JSON 生成 js/sfr-data.js
@@ -343,7 +343,7 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 57 项单元测试 + 153 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 61 项单元测试 + 156 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。

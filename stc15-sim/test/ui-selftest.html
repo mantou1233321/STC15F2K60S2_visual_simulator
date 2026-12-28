@@ -27,6 +27,28 @@
         ok(/成功/.test(doc.getElementById('asmStatus').textContent), '状态条显示汇编成功：' + doc.getElementById('asmStatus').textContent);
         ok(doc.querySelectorAll('.msgbox .msg-err').length === 0, '默认程序无汇编错误');
 
+        var pinSource = doc.getElementById('source');
+        var savedSource = pinSource.value;
+        pinSource.value = 'LOOP: CPL P1.0\nSJMP LOOP\nEND';
+        doc.getElementById('btnAsm').click();
+        for (var nPin = 0; nPin < 5; nPin++) doc.getElementById('btnStep').click();
+        doc.querySelector('[data-space="pins"]').click();
+        var stats = doc.getElementById('pinStats');
+        ok(/166\.67 kHz.*50%/.test(stats.textContent), '后台采样 P1.0 方波');
+        var clock = doc.getElementById('pinClock');
+        clock.value = '6';
+        clock.dispatchEvent(new win.Event('input'));
+        ok(/83\.333 kHz/.test(stats.textContent), '时钟换算不改变采样数据');
+        clock.value = '12';
+        doc.getElementById('btnReset').click();
+        ok(/边沿 0/.test(stats.textContent) && !/kHz/.test(stats.textContent), '复位清除引脚历史');
+        doc.querySelector('[data-pin="P5.5"]').click();
+        ok(/P5\.5\s+H\s+5 V/.test(doc.getElementById('pinTitle').textContent), '切换到 P5.5 查看电位');
+        doc.querySelector('[data-pin="P1.0"]').click();
+        doc.querySelector('[data-space="iram"]').click();
+        pinSource.value = savedSource;
+        doc.getElementById('btnAsm').click();
+
         // 显示进制会被 localStorage 记住，自测必须先回到确定的十六进制状态
         doc.querySelector('.radix-btn[data-radix="hex"]').click();
         ok(!doc.querySelector('#grid-iram').classList.contains('dec'), '自测前强制回到十六进制显示');

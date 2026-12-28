@@ -211,6 +211,7 @@
   }
 
   function refreshMemSummary() {
+    if (state.activeSpace === "pins") pinView();
     var s = refreshGrid('iram');
     refreshGrid('xram');
     refreshGrid('sfr');
@@ -884,6 +885,7 @@
   function doStep() {
     if (!state.asm) return null;
     var s = state.cpu.step();
+    pins.step(state.cpu, s.writes);
     applyWrites(s);
     state.lastStep = s;
     state.pcHistory.push(s.pc);
@@ -928,11 +930,11 @@
         pause('已达到最大执行步数（' + MAX_RUN_STEPS + '），已暂停', 'warn');
         return;
       }
-      // 死循环检测：连续 24 步 PC 只有 1~2 个不同值（如 SJMP $）
+      // 跳过仍有 GPIO 变化的短循环。死循环检测：连续 24 步 PC 只有 1~2 个不同值（如 SJMP $）
       if (state.pcHistory.length === 24) {
         var uniq = {};
         state.pcHistory.forEach(function (p) { uniq[p] = 1; });
-        if (Object.keys(uniq).length <= 2) {
+        if (Object.keys(uniq).length <= 2 && state.cpu.steps - pins.lastChange >= 24) {
           pause('检测到原地循环（PC 长时间不变），已暂停', 'warn');
           return;
         }
@@ -962,6 +964,7 @@
 
   function resetCpu() {
     state.cpu.reset();
+    pins.reset(state.cpu);
     /* 真机复位后 PC = 0000H（不是“第一条指令的地址”）：若 0000H 没有代码，
        会先执行空片的 FFH。这里严格按硬件行为来，并在汇编时给出提示。 */
     if (state.asm) state.cpu.loadRom(state.asm.rom, 0);
@@ -1161,6 +1164,7 @@
         document.querySelectorAll('.gridview').forEach(function (v) { v.classList.remove('active'); });
         tab.classList.add('active');
         state.activeSpace = tab.dataset.space;
+        document.querySelector(".mempane").classList.toggle("pin-active", state.activeSpace === "pins");
         $('grid-' + state.activeSpace).classList.add('active');
         refreshMemSummary();
       });
@@ -1276,6 +1280,8 @@
   }
 
   /* ============================== 启动 ============================== */
+  var pins = new STC.PinMonitor();
+  var pinView;
   function init() {
     el.source.value = DEFAULT_SOURCE;
     updateGutter();
@@ -1284,6 +1290,8 @@
     buildFlashGrid();
     bindGridMouse();
     buildCodemap();
+    pins.reset(state.cpu);
+    pinView = STC.createPinView(pins, state.cpu);
     bindEvents();
     bindEditor();
     var savedRadix = 'hex';
