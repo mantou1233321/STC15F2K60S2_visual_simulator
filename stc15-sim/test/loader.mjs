@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const jsDir = path.join(here, '..', 'js');
-const FILES = ['opcodes.js', 'sfr-data.js', 'chips.js', 'assembler.js', 'cpu.js', 'pins.js'];
+const FILES = ['opcodes.js', 'sfr-data.js', 'chips.js', 'assembler.js', 'cpu.js', 'pins.js', 'keil.js'];
 
 const sandbox = { console };
 vm.createContext(sandbox);

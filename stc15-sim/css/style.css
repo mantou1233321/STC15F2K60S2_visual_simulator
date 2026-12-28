@@ -373,3 +373,5 @@ code { font-family: var(--mono); background: #262626; padding: 0 3px; border-rad
 .pin-scope svg { width: 100%; display: block; fill: #aaa; }
 .pin-axis { display: flex; justify-content: space-between; padding: 0 3%; }
 @media (max-width: 1080px) { .pin-layout { grid-template-columns: 1fr; } }
+.keil-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.keil-files .btn { font-size: 12px; padding: 4px 7px; }

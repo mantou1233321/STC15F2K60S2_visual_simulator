@@ -274,12 +274,20 @@
     if (t === '') return obj;
 
     // 符号定义：NAME EQU/DATA/BIT/= expr
-    var dm = /^([A-Za-z_?][A-Za-z0-9_?]*)\s+(EQU|DATA|BIT|SET|=)\s+(.+)$/i.exec(t);
+    var dm = /^([A-Za-z_?][A-Za-z0-9_?]*)\s+(EQU|DATA|IDATA|XDATA|CODE|BIT|SET|=)\s+(.+)$/i.exec(t);
     if (dm) {
       obj.op = dm[2].toUpperCase() === '=' ? 'EQU' : dm[2].toUpperCase();
       obj.label = obj.label || dm[1];
       obj.operands = [dm[3].trim()];
       obj.isSymbolDef = true;
+      return obj;
+    }
+
+    // A51 控制行允许括号紧跟指令，例如 $INCLUDE (REG51.INC)。
+    var inc = /^\$?INCLUDE\s*\(([^)]+)\)$/i.exec(t);
+    if (inc) {
+      obj.op = '$INCLUDE';
+      obj.operands = [inc[1].trim()];
       return obj;
     }
 
@@ -330,6 +338,9 @@
   /** 为一个已解析行挑选指令模板 */
   function matchInstruction(obj, symbols) {
     var mnem = obj.op;
+    // 通用转移采用固定长度，避免前向引用改变后续标号的位置。
+    if (mnem === 'CALL') mnem = 'LCALL';
+    if (mnem === 'JMP' && obj.operands.length && obj.operands[0][0] !== '@') mnem = 'LJMP';
 
     /* 先拦掉写错的间接寻址，给出能照着改的提示（否则会掉进表达式报“无法识别的字符 @”） */
     for (var q = 0; q < obj.operands.length; q++) {
@@ -435,15 +446,20 @@
       return false;
     }
 
+    var segments = { CSEG: 65536, DSEG: 128, ISEG: 256, XSEG: 65536, BSEG: 128 };
     /* ---------------- 迭代定位：直到符号值与各指令长度稳定 ---------------- */
     var pass, stable = false;
     for (pass = 0; pass < 8 && !stable; pass++) {
       Object.keys(symbols).forEach(function (k) { symbols[k].changed = false; });
       var cur = startAddr & 0xFFFF;
+      var segment = 'CSEG';
+      var positions = { CSEG: cur, DSEG: 0, ISEG: 0, XSEG: 0, BSEG: 0 };
       var anyChange = false;
 
       for (var i = 0; i < objs.length; i++) {
         var o = objs[i];
+        o.segment = segment;
+        o.before = cur;
         o.addr = cur; o.len = 0; o.entry = null; o.error = null;
         if (o.text === '') continue;
 
@@ -478,29 +494,34 @@
           }
           break;
         }
-        if (op === 'CSEG' || op === 'DSEG' || op === 'BSEG' || op === 'XSEG') {
-          var at = /AT\s+(.+)$/i.exec(o.operands.join(','));
+        if (segments[op]) {
+          positions[segment] = cur;
+          segment = op;
+          cur = positions[segment];
+          o.before = cur;
+          var at = /^AT\s+(.+)$/i.exec(o.operands.join(','));
           if (at) {
-            try { cur = evaluate(at[1], { symbols: symbols, addr: cur, allowUnknown: true }) & 0xFFFF; } catch (e) { }
-            o.addr = cur;
+            try { cur = evaluate(at[1], { symbols: symbols, addr: cur, allowUnknown: true }) & 0xFFFF; }
+            catch (e) { /* 最终编码时报告 */ }
           }
+          o.addr = cur;
           continue;
         }
         if (op === 'SEGMENT' || op === 'USING' || op === 'PUBLIC' || op === 'EXTRN' || op === 'NAME' ||
             op === 'TITLE' || op === 'PAGE' || op === 'LIST' || op === 'NOLIST' || op === '$NOMOD51' || op === '$MOD51') {
-          if (op === 'PUBLIC' || op === 'EXTRN' || op === 'SEGMENT') warn(o, '忽略不支持的伪指令 ' + op + '（模拟器不需要多模块链接）');
+          if (op === 'PUBLIC') warn(o, '忽略不支持的伪指令 ' + op + '（模拟器不需要多模块链接）');
           continue;
         }
-        if (op === '$INCLUDE' || op === 'INCLUDE') { warn(o, '不支持 $INCLUDE 头文件，已忽略该行'); continue; }
-        if (op === 'IF' || op === 'ELSE' || op === 'ENDIF') { warn(o, '不支持条件汇编 IF/ELSE/ENDIF，已忽略该行'); continue; }
+        if (op === '$INCLUDE' || op === 'INCLUDE') continue;
+        if (op === 'IF' || op === 'ELSE' || op === 'ENDIF') continue;
 
-        if (op === 'EQU' || op === 'DATA' || op === 'BIT' || op === 'SET') {
+        if (o.isSymbolDef) {
           o.isSymbolDef = true;
           var val = null;
           try { val = evaluate(o.operands[0], { symbols: symbols, addr: cur, allowUnknown: true }); }
           catch (e) { /* 最终编码阶段再报错 */ }
           if (val !== null) {
-            var kind = op === 'EQU' ? 'EQU' : (op === 'DATA' ? 'DATA' : (op === 'BIT' ? 'BIT' : 'EQU'));
+            var kind = op === 'SET' ? 'EQU' : op;
             if (defineSymbol(o, o.label, kind, val)) anyChange = true;
           }
           o.len = 0;
@@ -520,7 +541,7 @@
           cur = (cur + o.len) & 0xFFFF;
           continue;
         }
-        if (op === 'DS') {
+        if (op === 'DS' || (op === 'DBIT' && segment === 'BSEG')) {
           o.isReserve = true;
           o.len = 0;
           try { o.len = evaluate(o.operands[0], { symbols: symbols, addr: cur, allowUnknown: true }) & 0xFFFF; }
@@ -569,6 +590,36 @@
     for (var i2 = 0; i2 < objs.length; i2++) {
       var o2 = objs[i2];
       if (o2.text === '' || o2.skipped) continue;
+      if (segments[o2.op]) {
+        if (o2.operands.length) {
+          var location = /^AT\s+(.+)$/i.exec(o2.operands.join(','));
+          try {
+            if (!location) throw new Error('需要 AT 地址');
+            if (evalFinal(o2, location[1], o2.before) >= segments[o2.op]) throw new Error('地址超出段范围');
+          } catch (err) { fail(o2, o2.op + '：' + err.message); }
+        }
+        continue;
+      }
+      if (o2.op === '$INCLUDE' || o2.op === 'INCLUDE') {
+        if (/^REG(?:51|52)\.INC$/i.test(o2.operands[0])) {
+          hint(o2, '使用内置 STC15 寄存器及位名，未读取外部头文件');
+        } else fail(o2, '无法加载外部头文件，请展开定义或从 Keil 导入 HEX');
+        continue;
+      }
+      if (['IF', 'ELSE', 'ENDIF', 'SEGMENT', 'EXTRN'].indexOf(o2.op) >= 0) {
+        fail(o2, '不支持 ' + o2.op + '，请使用 Keil 编译后导入 HEX');
+        continue;
+      }
+      if (o2.segment !== 'CSEG' && !o2.isSymbolDef && o2.op !== 'ORG' && o2.op !== 'END') {
+        if (o2.isReserve) {
+          try {
+            if (!o2.operands[0] || o2.operands.length !== 1) throw new Error('需要一个长度');
+            var size = evalFinal(o2, o2.operands[0], o2.addr);
+            if (o2.addr + size > segments[o2.segment]) throw new Error('超出段范围');
+          } catch (err) { fail(o2, o2.segment + '：' + err.message); }
+        } else if (o2.op && !IGNORED_OPS[o2.op]) fail(o2, '请用 CSEG 切回代码段');
+        continue; // 数据段预留内存不产生 Flash 字节
+      }
       /* 只有标号的行：在清单里保留一行（便于设光标 / 看地址），但不产生字节 */
       if (!o2.op) {
         if (o2.label) {
@@ -591,7 +642,10 @@
       /* 表达式类伪指令：在符号表稳定后做一次最终求值，检查错误 */
       if (o2.op === 'ORG' || o2.op === 'DS' || o2.isSymbolDef) {
         if (o2.operands && o2.operands.length) {
-          try { evalFinal(o2, o2.operands[0], o2.addr); }
+          try {
+            var value = evalFinal(o2, o2.operands[0], o2.before);
+            if (o2.op === 'ORG' && value >= segments[o2.segment]) throw new Error('地址超出段范围');
+          }
           catch (e) {
             var what = o2.op === 'ORG' ? 'ORG 地址' : (o2.op === 'DS' ? 'DS 长度' : '符号 “' + o2.label + '” 的定义值');
             fail(o2, what + '表达式错误：' + e.message);
@@ -658,6 +712,7 @@
       // 写入 rom
       for (var bi2 = 0; bi2 < bytes.length; bi2++) {
         var a2 = (addr + bi2) & 0xFFFF;
+        if (used[a2]) { fail(o2, 'Flash 地址重叠：' + OP.hex(a2, 4) + 'H'); break; }
         rom[a2] = bytes[bi2];
         used[a2] = 1;
         if (a2 < minAddr) minAddr = a2;
@@ -760,10 +815,7 @@
       var target11 = vals[0] & 0xFFFF;
       var nextPC = (o.addr + 2) & 0xFFFF;
       if ((target11 & 0xF800) !== (nextPC & 0xF800)) {
-        // 允许用户直接写 0800H 之类的低位形式：取目标低 11 位，页固定为当前页
-        var low11 = target11 & 0x7FF;
-        target11 = (nextPC & 0xF800) | low11;
-        warn(o, 'AJMP/ACALL 目标 ' + OP.hex(vals[0], 4) + ' 不在当前 2KB 页内，已按当前页（低 11 位）编码为 ' + OP.hex(target11, 4));
+        fail(o, 'AJMP/ACALL 目标 ' + OP.hex(target11, 4) + ' 不在下一条指令所在的 2KB 页内，请改用 LJMP/LCALL');
       }
       opcode = (e.op & 0x1F) | (((target11 >> 8) & 0x07) << 5);
       bytes.push(opcode, target11 & 0xFF);

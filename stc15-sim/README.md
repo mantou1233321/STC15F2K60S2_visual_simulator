@@ -30,7 +30,7 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 64 unit checks + 157 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 71 unit checks + 160 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
 - **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
 
@@ -147,12 +147,12 @@ node serve.mjs 8099      # 或 npm start
 - **寻址方式**：立即数 `#30H`、直接地址 `30H` / SFR 名 `PSW`、寄存器 `R0~R7`、
   间接 `@R0` `@R1` `@DPTR`、变址 `@A+DPTR` `@A+PC`、位地址 `P1.0` `PSW.7` `CY` `20H.3` `2FH.7`。
 - **伪指令**：`ORG` `END` `EQU` `=` `DATA` `BIT` `DB`/`DEFB` `DW`/`DEFW` `DS` `CSEG AT`；
-  `SEGMENT`/`USING`/`PUBLIC`/`EXTRN`/`NAME` 等会被忽略并给出警告。
+  支持 CSEG、DSEG、ISEG、XSEG、BSEG 绝对段及 DS、DBIT 预留，还支持 IDATA、XDATA、CODE 符号。
 - **表达式**：`+ - * / MOD SHL SHR AND OR XOR NOT HIGH LOW`、括号、`'A'` 字符常量、`$`（当前指令地址）。
 - **数制**：`123`、`0FFH`/`0xFF`、`1010B`、`123D`。
 - **注释**：`;`
-- 与 Keil A51 的差异：符号名**大小写不敏感**；不支持 `$INCLUDE`、宏、条件汇编 `IF/ELSE`、多模块链接；
-  `AJMP/ACALL` 目标不在当前 2KB 页时按当前页低 11 位编码并给出警告。
+- A51 单文件兼容范围见[文件交换说明](../README.md#功能)。通用 JMP/CALL 按长指令编码，跨页 AJMP/ACALL 会报错。
+- 支持 Intel HEX 导入导出。载入时校验记录长度、校验和、Flash 范围、重叠及 EOF。03/05 启动记录不会改变 8051 复位向量。
 
 ---
 
@@ -266,7 +266,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 64 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 71 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -281,12 +281,12 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    （[`8051Enthusiast/at51`](https://github.com/8051Enthusiast/at51)（MIT）长度表、
    `research/8051-opcodes.json`（Keil/Actel/Atmel/Intel 等 7 源交叉比对，含周期数））
    **长度 256/256、机器周期 256/256、助记符 256/256 全部一致，0 处差异**。
-5. **真实浏览器集成自测**（157 项）：用无头 Edge 通过 DOM 事件驱动界面，检查清单渲染、256/1792/128 个格子、
+5. **真实浏览器集成自测**（160 项）：用无头 Edge 通过 DOM 事件驱动界面，检查清单渲染、256/1792/128 个格子、
    PC 高亮、SP 标记、写入高亮、变化标记、寄存器读数、标签切换、悬停提示内容、错误路径，
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 64 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 71 项，失败 0 项
 ```
 
 ---
@@ -305,9 +305,9 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           64 项自动化测试
+│   ├── run-tests.mjs           71 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
-│   ├── ui-selftest.html        浏览器集成自测页（157 项）
+│   ├── ui-selftest.html        浏览器集成自测页（160 项）
 │   ├── ui-shot.html            截图辅助页
 │   └── run-ui-test.cmd         一键跑自测 + 截图（需先启动 serve.mjs）
 ├── tools/gen-sfr-data.mjs      由权威 JSON 生成 js/sfr-data.js
@@ -328,7 +328,7 @@ stc15-sim/
 
 - 不模拟外设与中断（见上文口径），因此「定时器中断闪烁」这类程序只能看到寄存器数值变化。
 - 按指令结束时刻更新引脚，未模拟指令内部的边沿偏移、动态分频和片外总线等待。
-- 不支持 `$INCLUDE`、宏、条件汇编、多模块链接；不支持 Intel HEX 导入/导出。
+- REG51.INC 和 REG52.INC 使用内置符号代替。不支持任意外部头文件、宏、条件汇编或多模块链接。
 - 断点仅提供「运行到光标行」这一种形式。
 
 ## 八、AI 声明 / AI Disclosure
@@ -343,7 +343,7 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 64 项单元测试 + 157 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 71 项单元测试 + 160 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。

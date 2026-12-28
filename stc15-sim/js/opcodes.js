@@ -283,7 +283,7 @@
       switch (kind) {
         case 'Rn':      parts.push('R' + entry.rn); break;
         case 'addr11':
-          val = ((entry.page << 8) | bytes[bi++]) & 0xFFFF;
+          val = (((addr + entry.len) & 0xF800) | (entry.page << 8) | bytes[bi++]) & 0xFFFF;
           parts.push(fmt && fmt.addr ? fmt.addr(val) : hex(val, 4));
           break;
         case 'addr16':

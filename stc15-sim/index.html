@@ -32,6 +32,12 @@
         <button id="btnClear" class="btn btn-ghost">清空</button>
       </div>
     </div>
+    <div class="keil-files">
+      <input hidden type="file" id="keilFile" accept=".a51,.asm,.hex,.ihx">
+      <button class="btn" id="openKeil">打开 A51 / HEX</button>
+      <button class="btn btn-ghost" id="saveA51">保存 A51</button>
+      <button class="btn btn-ghost" id="saveHex" title="从编辑区重新生成 Intel HEX">导出 HEX</button>
+    </div>
     <div class="editor-wrap">
       <div id="gutter" class="gutter" aria-hidden="true"></div>
       <textarea id="source" spellcheck="false" wrap="off"></textarea>
@@ -230,6 +236,7 @@
 <script src="js/sfr-data.js"></script>
 <script src="js/chips.js"></script>
 <script src="js/assembler.js"></script>
+<script src="js/keil.js"></script>
 <script src="js/cpu.js"></script>
 <script src="js/pins.js"></script>
 <script src="js/pin-view.js"></script>

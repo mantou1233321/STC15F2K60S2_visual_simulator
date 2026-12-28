@@ -46,6 +46,59 @@ function cpuOf(src, entry) {
 }
 function stepN(cpu, n) { for (let i = 0; i < n; i++) cpu.step(); }
 
+test('Keil：A51 与已知 Intel HEX 方波样例一致', () => {
+  const read = name => fs.readFileSync(new URL('../examples/blink.' + name, import.meta.url), 'utf8');
+  const src = asmOk(read('a51'));
+  eq(STC.keil.exportHex(src), read('hex').trim().replace(/\r?\n/g, '\r\n') + '\r\n');
+  const r = STC.keil.compile(read('hex'));
+  eq(r.listing.map(row => row.addr), [0, 2]);
+  eq(bytes(r, 0, 4), [0xb2, 0x90, 0x80, 0xfc]);
+});
+
+test('A51：段切换保留各段位置，DS 和 DBIT 不覆盖代码', () => {
+  const r = asmOk('DSEG AT 30H\nCNT: DS 1\nBSEG AT 2\nFLAG: DBIT 1\nCSEG AT 0\nJMP MAIN\nDSEG\nTEMP: DS 1\nCSEG\nMAIN: MOV TEMP,CNT\nSETB FLAG\nCALL SUB\nSUB: RET\nEND');
+  eq(bytes(r, 0, 12), [2,0,3,0x85,0x30,0x31,0xd2,2,0x12,0,11,0x22]);
+  eq(r.codeBytes, 12);
+  eq(r.used[0x30], 0);
+});
+
+test('A51：IDATA、XDATA 和 CODE 符号', () => {
+  const r = asmOk('BUF IDATA 80H\nEXT XDATA 123H\nEXIT CODE 30H\nMOV R0,#BUF\nMOV DPTR,#EXT\nLJMP EXIT');
+  eq(bytes(r, 0, 8), [0x78,0x80,0x90,1,0x23,2,0,0x30]);
+});
+
+test('A51：不支持的头文件、条件汇编、段溢出及错误跳转不能静默生成固件', () => {
+  for (const source of ['$INCLUDE(OTHER.INC)', 'IF 0\nNOP\nENDIF', 'CSEG AT MISSING', 'DSEG AT 7FH\nDS 2',
+    'DSEG\nNOP', 'AJMP 800H', 'NOP\nORG 0\nNOP']) ok(!asm(source).ok, source);
+});
+
+test('HEX：扩展段地址、线性地址、稀疏区域和显式 FF 字节往返', () => {
+  const r = STC.keil.importHex(':020000020100FB\n:02100000FFFFF0\n:020000040000FA\n:0100000000FF\n:00000001FF');
+  eq(r.used[0x2001], 1);
+  eq(r.used[1], 0);
+  const back = STC.keil.importHex(STC.keil.exportHex(r));
+  eq(back.codeBytes, 3);
+  eq(back.rom[0x2001], 255);
+  eq(back.blockMap[0x20], 2);
+});
+
+test('HEX：校验、长度、越界、地址冲突和 EOF 检查', () => {
+  const record = ':0100000000FF\n', eof = ':00000001FF';
+  for (const text of [record, eof, record + record + eof, record + eof + '\n' + record,
+    ':0100000000FE\n' + eof, ':01F00000000F\n' + eof, ':02000000FE\n' + eof,
+    ':020000040001F9\n' + record + eof]) {
+    let rejected = false;
+    try { STC.keil.importHex(text); } catch (e) { rejected = /HEX 第/.test(e.message); }
+    ok(rejected, text);
+  }
+});
+
+test('HEX：跨 2KB 页边界的 AJMP 反汇编使用下一条指令所在页', () => {
+  const r = asmOk('ORG 7FEH\nAJMP 810H');
+  const imported = STC.keil.importHex(STC.keil.exportHex(r));
+  ok(imported.listing[0].text.includes('0810'), imported.listing[0].text);
+});
+
 function tracePins(source, count) {
   const { cpu } = cpuOf(source);
   const monitor = new STC.PinMonitor();

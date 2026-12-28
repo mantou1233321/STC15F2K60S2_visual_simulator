@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Tests: 64 unit + 157 browser](https://img.shields.io/badge/tests-64%20unit%20%2B%20157%20browser-blue.svg)
+![Tests: 71 unit + 160 browser](https://img.shields.io/badge/tests-71%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -18,6 +18,13 @@
 ![界面截图](stc15-sim/docs/screenshot.png)
 
 ## 功能
+
+**与 Keil µVision 交换文件**
+
+- 选择「打开 A51 / HEX」载入 [blink.a51](stc15-sim/examples/blink.a51) 或 [blink.hex](stc15-sim/examples/blink.hex)。两个示例都在 P1.0 产生方波。支持 UTF-8 和常用中文 GBK 文本，保存 A51 使用 UTF-8。
+- 在 Keil 的 **Options for Target → Output** 勾选 **Create HEX File**，重新构建后打开生成的 HEX。也可以把 HEX 文本直接粘贴到编辑区，点击「汇编并载入」。复位从 0000H 执行。HEX 不包含源代码和调试符号，线性反汇编可能把数据表识别为指令。
+- 「导出 HEX」从当前编辑区重新生成 Intel HEX，保留地址空洞。仅接受用户 Flash 范围 0000H～EFFFH。请在烧录前核对生成结果。
+- A51 支持单文件绝对段、类型符号及常用伪指令。通用 JMP/CALL 固定使用长跳转/长调用，代码长度和时序可能与 Keil 优化结果不同。需要按 Keil 实际机器码执行时请直接导入 HEX。
 
 **引脚模拟**
 
@@ -130,12 +137,12 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 64 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 71 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
 浏览器集成自测：先启动 `serve.mjs`，再打开 `http://127.0.0.1:8099/test/ui-selftest.html`
-（157 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
+（160 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
 
 其中交叉校验结果：**长度 256/256、传统 8051 机器周期 256/256、助记符 256/256 全部一致（0 处差异）**。
 
@@ -144,7 +151,7 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 - **不模拟外设**：定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
   不产生硬件动作；`RETI` 按 `RET` 处理。模拟器聚焦「指令集 + 存储器 + 寄存器」本身。
 - **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
-- 不支持 `$INCLUDE`、宏、条件汇编、多模块链接，也不支持 Intel HEX 导入导出。
+- REG51.INC 和 REG52.INC 使用内置符号代替。暂不支持自定义头文件、宏、条件汇编、多模块链接及 C51 源码编译。
 
 ## AI 声明
 
@@ -197,6 +204,8 @@ where each instruction lives, of **every byte of internal RAM / XRAM / SFR / pro
 ![Screenshot](stc15-sim/docs/screenshot.png)
 
 ## Features
+
+Open A51, ASM or Intel HEX files from the editor toolbar. For Keil projects, enable **Options for Target → Output → Create HEX File**, rebuild and open the HEX output. Linear disassembly may interpret data as instructions. Export uses the current editor contents.
 
 **Execution control**
 
@@ -286,12 +295,12 @@ A demo program is loaded by default; press `F8` to start stepping.
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 64 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 71 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
 Browser integration suite: start `serve.mjs`, then open
-`http://127.0.0.1:8099/test/ui-selftest.html` (157 checks: rendering, stepping, memory visualization,
+`http://127.0.0.1:8099/test/ui-selftest.html` (160 checks: rendering, stepping, memory visualization,
 scrollbars, Flash view, error paths, …).
 
 Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnemonics 256/256 — zero differences.**
@@ -302,7 +311,7 @@ Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnem
   register values; they produce no hardware behaviour, and `RETI` is treated as `RET`. The focus is
   deliberately "instruction set + memory + registers".
 - **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
-- No `$INCLUDE`, macros, conditional assembly, multi-module linking, or Intel HEX import/export.
+- REG51.INC and REG52.INC use built-in symbols. Custom includes, macros, conditional assembly, linking and C51 source compilation are unsupported.
 
 ## AI disclosure
 

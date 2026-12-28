@@ -46,6 +46,15 @@
         doc.querySelector('[data-pin="P5.5"]').click();
         ok(/P5\.5\s+H\s+5 V/.test(doc.getElementById('pinTitle').textContent), '切换到 P5.5 查看电位');
         doc.querySelector('[data-pin="P1.0"]').click();
+        pinSource.value = ':04000000B29080FC3E\n:00000001FF';
+        doc.getElementById('btnAsm').click();
+        ok(/HEX 已载入/.test(doc.getElementById('asmStatus').textContent), '直接粘贴 Intel HEX');
+        doc.getElementById('btnStep').click();
+        ok(/P1\.0\s+L/.test(doc.getElementById('pinTitle').textContent), 'HEX 单步翻转 P1.0');
+        pinSource.value = pinSource.value.replace('3E', '00');
+        doc.getElementById('btnAsm').click();
+        ok(/校验和错误/.test(doc.getElementById('msgBox').textContent) &&
+          /SJMP/.test(doc.getElementById('curText').textContent), '错误 HEX 不替换程序');
         doc.querySelector('[data-space="iram"]').click();
         pinSource.value = savedSource;
         doc.getElementById('btnAsm').click();

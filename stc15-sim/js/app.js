@@ -1002,7 +1002,14 @@
     pause();
     clearMsg();
     updateGutter();
-    var res = STC.assembler.assemble(el.source.value, { maxAddr: CHIP.data.flashBytes - 1 });
+    var res;
+    try { res = STC.keil.compile(el.source.value); }
+    catch (err) {
+      el.asmStatus.textContent = '载入失败';
+      el.asmStatus.className = 'status status-err';
+      flashMsg(err.message + '，已保留原程序', 'err');
+      return;
+    }
     var errs = res.errors, warns = res.warnings;
     errs.forEach(function (e) {
       var d = document.createElement('div');
@@ -1046,6 +1053,14 @@
     refreshAll();
 
     var instrCount = res.listing.filter(function (x) { return x.kind === 'instr'; }).length;
+    if (res.isHex) {
+      el.asmStatus.textContent = 'HEX 已载入：' + res.codeBytes + ' 字节';
+      el.asmStatus.className = 'status status-ok';
+      el.footTip.textContent = 'Intel HEX · 线性反汇编';
+      flashMsg('HEX 校验通过。数据表也可能显示为指令，复位从 0000H 开始。', 'ok');
+      if (res.startAddr) flashMsg('0000H 为空，可点击「跳到入口」定位到最低地址', 'warn');
+      return;
+    }
     if (instrCount === 0) {
       /* 0 条指令不能算“成功”，否则用户会以为载入了却什么也看不到 */
       el.asmStatus.textContent = '没有可载入的代码（0 字节）';
@@ -1087,7 +1102,55 @@
     };
   }
 
+  function bindKeilFiles() {
+    const picker = $('keilFile');
+    let name = 'program';
+    let original = el.source.value;
+    $('openKeil').onclick = () => picker.click();
+    picker.onchange = async function () {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        let source;
+        try { source = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
+        catch (_) { source = new TextDecoder('gb18030', { fatal: true }).decode(buffer); }
+        if (/\x00/.test(source)) throw new Error('请选择文本格式的 A51、ASM 或 Intel HEX');
+        if (/\.(hex|ihx)$/i.test(file.name) || /^\s*:/.test(source)) STC.keil.importHex(source);
+        if (el.source.value && el.source.value !== original && !confirm('编辑区有改动，打开文件会替换当前内容。继续吗？')) return;
+        name = file.name.replace(/\.[^.]*$/, '');
+        el.source.value = source;
+        original = el.source.value;
+        el.source.setSelectionRange(0, 0);
+        el.source.scrollTop = 0;
+        assembleAndLoad();
+      } catch (err) { flashMsg('打开失败：' + err.message, 'err'); }
+    };
+
+    function download(text, ext) {
+      const a = document.createElement('a');
+      a.download = name + ext;
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    $('saveA51').onclick = function () {
+      if (/^\s*:/.test(el.source.value)) return flashMsg('HEX 不含 A51 源码，请使用导出 HEX', 'warn');
+      download(el.source.value.replace(/\n/g, '\r\n'), '.a51');
+    };
+    $('saveHex').onclick = function () {
+      try {
+        // 始终检查当前编辑区，避免汇编失败后导出上次的固件。
+        const result = STC.keil.compile(el.source.value);
+        if (!result.ok) throw new Error('第 ' + result.errors[0].line + ' 行：' + result.errors[0].msg);
+        download(STC.keil.exportHex(result), '.hex');
+      } catch (err) { flashMsg('导出失败：' + err.message, 'err'); }
+    };
+  }
+
   function bindEvents() {
+    bindKeilFiles();
     /* 未捕获的脚本错误也显示在消息区，便于定位 */
     window.addEventListener('error', function (ev) {
       try {
