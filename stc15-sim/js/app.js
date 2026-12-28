@@ -1227,7 +1227,7 @@
         document.querySelectorAll('.gridview').forEach(function (v) { v.classList.remove('active'); });
         tab.classList.add('active');
         state.activeSpace = tab.dataset.space;
-        document.querySelector(".mempane").classList.toggle("pin-active", state.activeSpace === "pins");
+        document.querySelector(".mempane").classList.toggle("pin-active", state.activeSpace === "pins" || state.activeSpace === "hardware");
         $('grid-' + state.activeSpace).classList.add('active');
         refreshMemSummary();
       });

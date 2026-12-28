@@ -21,7 +21,7 @@ Write assembly, assemble it, and **step through it instruction by instruction** 
 where each instruction is stored, every byte of internal RAM / XRAM / SFR / program Flash, and the
 PC / SP / DPTR / PSW registers.
 
-- **Zero dependencies, no build step**: vanilla JS + HTML + CSS; Node is only used for the static server and tests.
+- **Simulator only: zero dependencies, no build step**: vanilla JS + HTML + CSS; Node is only used for the static server and tests.
   Open `index.html` directly, or run `node serve.mjs 8099`.
 - **Full MCS-51 instruction set** (255 opcodes / 111 instructions), two-pass assembler with A51-style
   directives and expressions.
@@ -42,7 +42,7 @@ full English version.
 浏览器里运行的 8051 / STC15F2K60S2 **指令级**汇编模拟器：写汇编 → 汇编 → **逐条执行**，
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR 每个格子的数据变动**与 **PC / SP / DPTR / PSW** 等寄存器。
 
-零依赖：不需要 Node 之外的任何东西，四个 JS 文件 + 一个 HTML 页面，纯原生实现（无框架、无构建步骤）。
+浏览器仿真无需第三方依赖。新增[实片烧录与串口助手](docs/hardware.md)，实片烧录使用可选的本机 Python 服务，尚未用实片验证。
 
 ---
 

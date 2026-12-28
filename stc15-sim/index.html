@@ -162,6 +162,7 @@
       <button class="tab" data-space="sfr">SFR 区（128 个寄存器）</button>
       <button class="tab" data-space="flash">程序 Flash（61440 字节）</button>
       <button class="tab" data-space="pins">引脚模拟</button>
+      <button class="tab" data-space="hardware">实片烧录与串口</button>
     </div>
     <div class="radix" title="格子数值的显示进制">
       <span>数值显示</span>
@@ -181,6 +182,55 @@
     <span id="memSummary" class="muted"></span>
   </div>
   <div class="memviews">
+    <div id="grid-hardware" class="gridview">
+      <div class="hw-layout">
+        <section>
+          <h3>实片烧录 <span>STC15F2K60S2 · 串口 ISP</span></h3>
+          <div class="hw-line">
+            <select id="ispPort" aria-label="烧录串口"><option value="">请选择串口</option></select>
+            <button id="ispRefresh" class="btn">刷新串口</button>
+          </div>
+          <div class="hw-line">
+            <label>内部时钟 <select id="ispClock">
+              <option value="0">保留原频率</option><option value="11059200">11.0592 MHz</option>
+              <option value="12000000">12 MHz</option><option value="22118400">22.1184 MHz</option>
+              <option value="24000000">24 MHz</option>
+            </select></label>
+            <button id="ispStart" class="btn btn-primary">识别芯片</button>
+            <button id="ispCancel" class="btn" disabled>取消</button>
+          </div>
+          <p id="ispImage">从编辑区生成固件，支持 A51 和 Intel HEX。</p>
+          <progress id="ispProgress" max="100" value="0"></progress>
+          <p id="ispStatus" role="status">本机运行 python isp_server.py 后，从打开的页面刷新串口。</p>
+          <button id="ispWrite" class="btn btn-erase" hidden>确认擦除并写入实片</button>
+          <p class="hw-note">USB-TTL 的 TX 接 P3.0，RX 接 P3.1，GND 共地。确认电平兼容，识别时给目标板重新上电。写入会擦除程序区并写入配置，EEPROM 可能丢失，请先备份。烧录期间请勿断电。</p>
+        </section>
+        <section>
+          <h3>串口助手 <span id="uartState" role="status">未连接</span></h3>
+          <div class="hw-line">
+            <input id="uartBaud" type="number" min="1" max="3000000" value="115200" list="baudList" aria-label="波特率">
+            <datalist id="baudList"><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></datalist>
+            <select id="uartParity" aria-label="校验位"><option value="none">无校验</option><option value="even">偶校验</option><option value="odd">奇校验</option></select>
+            <select id="uartStop" aria-label="停止位"><option value="1">1 停止位</option><option value="2">2 停止位</option></select>
+            <button id="uartOpen" class="btn btn-primary">连接串口</button>
+          </div>
+          <div class="hw-line">
+            <label>接收 <select id="uartMode"><option value="utf-8">UTF-8</option><option value="gb18030">GBK</option><option value="hex">HEX</option></select></label>
+            <label><input type="checkbox" id="uartScroll" checked> 自动滚动</label>
+            <span id="uartCounts">RX 0 · TX 0 B</span>
+            <button id="uartClear" class="btn btn-ghost">清空</button>
+          </div>
+          <pre id="uartLog" aria-label="串口接收区"></pre>
+          <div class="hw-line">
+            <label><input type="checkbox" id="uartHex"> HEX 发送</label>
+            <select id="uartEnd" aria-label="发送行尾"><option value="">无行尾</option><option>CRLF</option><option>LF</option><option>CR</option></select>
+            <button id="uartSend" class="btn btn-primary" disabled>发送</button>
+          </div>
+          <textarea id="uartText" rows="2" placeholder="输入 UTF-8 文本或 HEX 字节，如 55 AA 01"></textarea>
+          <div id="uartNote" class="hw-note" role="status"></div>
+        </section>
+      </div>
+    </div>
     <div id="grid-pins" class="gridview">
       <div class="pin-controls">
         <strong>GPIO 逻辑端口</strong>
@@ -241,5 +291,6 @@
 <script src="js/pins.js"></script>
 <script src="js/pin-view.js"></script>
 <script src="js/app.js"></script>
+<script src="js/hardware.js"></script>
 </body>
 </html>

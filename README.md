@@ -3,7 +3,7 @@
 ### STC15F2K60S2 Assembly Visual Simulator
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
+![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
 ![Tests: 71 unit + 160 browser](https://img.shields.io/badge/tests-71%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
@@ -13,11 +13,15 @@
 
 在浏览器里运行的 8051 / STC15F2K60S2 **指令级**汇编模拟器：写汇编 → 汇编 → **逐条执行**，
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
-以及 **PC / SP / DPTR / PSW** 等寄存器。零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
+以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
 
 ![界面截图](stc15-sim/docs/screenshot.png)
 
 ## 功能
+
+**[实片烧录与串口助手](stc15-sim/docs/hardware.md)**
+
+桌面 Chrome 或 Edge 支持 Web Serial 收发。实片烧录需在连接目标板的电脑上运行 Python 服务，识别 STC15F2K60S2 后再次确认擦写。已用模拟设备测试，尚未实片验证。
 
 **与 Keil µVision 交换文件**
 
@@ -199,11 +203,13 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 A browser-based, **instruction-level** simulator for the 8051 / STC15F2K60S2 microcontroller:
 write assembly → assemble → **step through it instruction by instruction**, with live visualization of
 where each instruction lives, of **every byte of internal RAM / XRAM / SFR / program Flash**, and of the
-**PC / SP / DPTR / PSW** registers. Zero dependencies, no build step (vanilla JavaScript + HTML + CSS).
+**PC / SP / DPTR / PSW** registers. The simulator uses zero dependencies, no build step (vanilla JavaScript + HTML + CSS).
 
 ![Screenshot](stc15-sim/docs/screenshot.png)
 
 ## Features
+
+[Hardware tools](stc15-sim/docs/hardware.md) include a Web Serial terminal and an optional Python ISP service. Install requirements-isp.txt and run isp_server.py locally. Tested with mock devices only. Back up the target before programming.
 
 Open A51, ASM or Intel HEX files from the editor toolbar. For Keil projects, enable **Options for Target → Output → Create HEX File**, rebuild and open the HEX output. Linear disassembly may interpret data as instructions. Export uses the current editor contents.
 
