@@ -168,6 +168,8 @@
     if (!entry) {
       this.notes.push('操作码 ' + OP.hex(opcode) + ' 为保留/未定义操作码，模拟器按单字节 NOP 处理');
       this.pc = (startPc + 1) & 0xFFFF;
+      this.cycles++;
+      this.steps++;
       return {
         pc: startPc, opcode: opcode, bytes: [opcode], mnemonic: '.DB',
         text: '.DB ' + OP.hex(opcode), cycles: 1, writes: [], jumped: false, target: null,

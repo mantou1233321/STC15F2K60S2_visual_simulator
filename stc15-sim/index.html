@@ -141,7 +141,7 @@
 
     <div class="regblock counters">
       <div class="regrow"><span class="regname">已执行</span><span id="rSteps" class="mono regval"></span></div>
-      <div class="regrow"><span class="regname">机器周期</span><span id="rCycles" class="mono regval"></span></div>
+      <div class="regrow"><span class="regname">系统时钟周期</span><span id="rCycles" class="mono regval"></span></div>
     </div>
   </section>
 </main>
@@ -179,20 +179,20 @@
       <div class="pin-controls">
         <strong>GPIO 逻辑端口</strong>
         <label>供电 <select id="pinV"><option>5</option><option>3.3</option></select> V</label>
-        <label>时钟 <input id="pinClock" type="number" min="0.001" max="100" step="any" value="12"> MHz</label>
-        <span>12T 估算 · 点击引脚查看波形</span>
+        <label>系统时钟 <input id="pinClock" type="number" min="0.001" max="100" step="any" value="12"> MHz</label>
+        <span>STC15 1T · 点击引脚查看波形</span>
       </div>
       <div class="pin-layout">
         <div id="pinBank"></div>
         <div class="pin-scope">
           <div id="pinTitle"></div>
           <div id="pinStats"></div>
-          <svg viewBox="0 0 440 104" role="img" aria-label="最近 80 个机器周期的电平波形">
+          <svg viewBox="0 0 440 104" role="img" aria-label="最近 80 个系统时钟周期的电平波形">
             <text x="4" y="20">H</text><text x="4" y="56">Z</text><text x="4" y="92">L</text>
             <path stroke="#383f46" d="M24 16H424 M24 52H424 M24 88H424 M24 8V96 M124 8V96 M224 8V96 M324 8V96 M424 8V96"/>
             <path id="pinWave" stroke="#35d07f" stroke-width="2" fill="none"/>
           </svg>
-          <div class="pin-axis"><span>−80 周期</span><span>−40</span><span>现在</span></div>
+          <div class="pin-axis"><span>−80 T</span><span>−40</span><span>现在</span></div>
         </div>
       </div>
       <p class="muted">H 高 · L 低 · Z 高阻（电位未知）。仅根据 GPIO 锁存值与模式估算空载电位，未模拟外部电路、复用和封装。频率取最近完整周期，无有效周期显示 —。</p>

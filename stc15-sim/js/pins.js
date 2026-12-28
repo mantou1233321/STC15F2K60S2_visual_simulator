@@ -56,7 +56,7 @@
     }
     measure(pin, now, mhz) {
       if (!pin.period || now - pin.history[pin.history.length - 1].cycles >= 2 * pin.period) return null;
-      const us = pin.period * 12 / mhz;
+      const us = pin.period / mhz;
       return { us, hz: 1e6 / us, duty: 100 * pin.high / pin.period };
     }
   }

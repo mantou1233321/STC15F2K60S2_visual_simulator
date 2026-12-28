@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Tests: 61 unit + 156 browser](https://img.shields.io/badge/tests-61%20unit%20%2B%20156%20browser-blue.svg)
+![Tests: 64 unit + 157 browser](https://img.shields.io/badge/tests-64%20unit%20%2B%20157%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -29,9 +29,9 @@ LOOP: CPL P1.0
       END
 ```
 
-- 在默认 12 MHz、标准 8051 12T 模型下，周期为 6 µs，频率约 166.67 kHz，占空比 50%。时钟设置只影响换算，运行速度滑块只控制每帧指令数。
+- 在默认 12 MHz 系统时钟下，CPL bit 与 SJMP 各耗时 3T。两个翻转构成一个完整周期，合计 12T（1 µs），频率 1 MHz，占空比 50%。时钟设置只影响换算，运行速度滑块只控制每帧指令数。
 - 每条指令结束时按 Px、PxM1 和 PxM0 计算空载逻辑状态。H 取所选供电电压，L 为 0 V，高阻输入与开漏释放显示 Z。显示 P0～P4 和 P5.0～P5.5 的逻辑位，实际引出取决于封装。未模拟外部输入、负载、复用外设或真实 1T 时序。
-- 波形保留最近 80 个机器周期。频率根据最近两个同向边沿计算，进入高阻或连续两个测得周期无变化时清除读数。切换视图继续采样，复位清空历史。
+- 波形保留最近 80 个系统时钟周期。频率根据最近两个同向边沿计算，进入高阻或连续两个测得周期无变化时清除读数。切换视图继续采样，复位清空历史。
 
 
 **执行控制**
@@ -130,20 +130,20 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 61 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 64 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
 浏览器集成自测：先启动 `serve.mjs`，再打开 `http://127.0.0.1:8099/test/ui-selftest.html`
-（156 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
+（157 项，覆盖渲染、单步、内存可视化、滚动条、Flash 视图、异常路径等）。
 
-其中交叉校验结果：**长度 256/256、机器周期 256/256、助记符 256/256 全部一致（0 处差异）**。
+其中交叉校验结果：**长度 256/256、传统 8051 机器周期 256/256、助记符 256/256 全部一致（0 处差异）**。
 
 ## 已知限制
 
 - **不模拟外设**：定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
   不产生硬件动作；`RETI` 按 `RET` 处理。模拟器聚焦「指令集 + 存储器 + 寄存器」本身。
-- **周期数**按标准 8051 机器周期（12 时钟）统计，未换算成 STC15 的 1T 时钟数。
+- **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
 - 不支持 `$INCLUDE`、宏、条件汇编、多模块链接，也不支持 Intel HEX 导入导出。
 
 ## AI 声明
@@ -286,22 +286,22 @@ A demo program is loaded by default; press `F8` to start stepping.
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 61 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 64 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
 Browser integration suite: start `serve.mjs`, then open
-`http://127.0.0.1:8099/test/ui-selftest.html` (156 checks: rendering, stepping, memory visualization,
+`http://127.0.0.1:8099/test/ui-selftest.html` (157 checks: rendering, stepping, memory visualization,
 scrollbars, Flash view, error paths, …).
 
-Cross-check result: **lengths 256/256, machine cycles 256/256, mnemonics 256/256 — zero differences.**
+Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnemonics 256/256 — zero differences.**
 
 ## Known limitations
 
 - **No peripheral emulation**: timers, UART, ADC, PCA, watchdog, interrupt dispatch and EEPROM/IAP only show
   register values; they produce no hardware behaviour, and `RETI` is treated as `RET`. The focus is
   deliberately "instruction set + memory + registers".
-- **Cycle counts** are standard 8051 machine cycles (12 clocks), not STC15's 1T clock counts.
+- **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
 - No `$INCLUDE`, macros, conditional assembly, multi-module linking, or Intel HEX import/export.
 
 ## AI disclosure

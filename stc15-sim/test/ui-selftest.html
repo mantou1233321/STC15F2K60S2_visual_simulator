@@ -34,11 +34,12 @@
         for (var nPin = 0; nPin < 5; nPin++) doc.getElementById('btnStep').click();
         doc.querySelector('[data-space="pins"]').click();
         var stats = doc.getElementById('pinStats');
-        ok(/166\.67 kHz.*50%/.test(stats.textContent), '后台采样 P1.0 方波');
+        ok(doc.getElementById("rCycles").textContent === "15" && /3T/.test(doc.getElementById("curText").textContent), "五条方波指令累计 15T，下一条 SJMP 耗时 3T");
+        ok(/1 MHz.*50%/.test(stats.textContent), '后台采样 P1.0 方波');
         var clock = doc.getElementById('pinClock');
         clock.value = '6';
         clock.dispatchEvent(new win.Event('input'));
-        ok(/83\.333 kHz/.test(stats.textContent), '时钟换算不改变采样数据');
+        ok(/500 kHz/.test(stats.textContent), '时钟换算不改变采样数据');
         clock.value = '12';
         doc.getElementById('btnReset').click();
         ok(/边沿 0/.test(stats.textContent) && !/kHz/.test(stats.textContent), '复位清除引脚历史');

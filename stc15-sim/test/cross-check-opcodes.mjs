@@ -58,13 +58,13 @@ if (fs.existsSync(jf)) {
       continue;
     }
     if (r.bytes !== null && e.len !== r.bytes) lenDiff.push(`${H(r.op)} ${e.mnemonic}: 长度 我=${e.len} 参考=${r.bytes}`);
-    if (r.cycles !== null && e.cycles !== r.cycles) cycDiff.push(`${H(r.op)} ${e.mnemonic} ${String(r.operands || '')}: 周期 我=${e.cycles} 参考=${r.cycles}`);
+    if (r.cycles !== null && e.classicCycles !== r.cycles) cycDiff.push(`${H(r.op)} ${e.mnemonic} ${String(r.operands || '')}: 周期 我=${e.classicCycles} 参考=${r.cycles}`);
     if (r.mnemonic && e.mnemonic.replace(/[^A-Z]/g, '') !== r.mnemonic.replace(/[^A-Z]/g, '')) {
       mnDiff.push(`${H(r.op)} 我=${e.mnemonic} 参考=${r.mnemonic}`);
     }
   }
   console.log(`\n长度不一致 ${lenDiff.length} 条` + (lenDiff.length ? '：\n  ' + lenDiff.join('\n  ') : ' ✓'));
-  console.log(`机器周期不一致 ${cycDiff.length} 条` + (cycDiff.length ? '：\n  ' + cycDiff.join('\n  ') : ' ✓'));
+  console.log(`传统 8051 机器周期不一致 ${cycDiff.length} 条` + (cycDiff.length ? '：\n  ' + cycDiff.join('\n  ') : ' ✓'));
   console.log(`助记符差异 ${mnDiff.length} 条` + (mnDiff.length ? '：\n  ' + mnDiff.join('\n  ') : ' ✓'));
   bad += lenDiff.length + cycDiff.length + mnDiff.length;
 } else {

@@ -845,7 +845,7 @@
       directName: function (a) { return CHIP.directName(a); },
       bitName: function (a) { return CHIP.bitNameShort(a); }
     });
-    setTxt(el.curText, dis.text);
+    setTxt(el.curText, dis.text + '  ·  ' + dis.cycles + 'T');
     if (!entry) el.curText.textContent = dis.text + '（未定义操作码，按 NOP 处理）';
   }
 

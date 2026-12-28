@@ -17,7 +17,7 @@
     const clock = get('pinClock');
     clock.oninput = get('pinV').onchange = render;
     const fmt = value => Number(value.toPrecision(5));
-    const frequency = hz => hz >= 1000 ? fmt(hz / 1000) + ' kHz' : fmt(hz) + ' Hz';
+    const frequency = hz => hz >= 1e6 ? fmt(hz / 1e6) + ' MHz' : hz >= 1000 ? fmt(hz / 1000) + ' kHz' : fmt(hz) + ' Hz';
     const y = level => level === 'Z' ? 52 : level ? 16 : 88;
 
     function render() {

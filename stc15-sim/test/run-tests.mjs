@@ -62,12 +62,12 @@ test('GPIO：端口复位及 P5 保留位', () => {
   eq(monitor.pins['P4.7'].level, 1);
 });
 
-test('GPIO：两条指令循环，按机器周期测量且历史有界', () => {
+test('GPIO：两条指令循环，按系统时钟测量且历史有界', () => {
   const { cpu, monitor, pin } = tracePins('LOOP: CPL P1.0\nSJMP LOOP', 1000);
   eq(pin.edges, 500);
   ok(pin.history.length <= 82);
-  eq(monitor.measure(pin, cpu.cycles, 12), { us: 6, hz: 1e6 / 6, duty: 50 });
-  eq(monitor.measure(pin, cpu.cycles, 6).us, 12);
+  eq(monitor.measure(pin, cpu.cycles, 12), { us: 1, hz: 1e6, duty: 50 });
+  eq(monitor.measure(pin, cpu.cycles, 6).us, 2);
   cpu.reset();
   monitor.reset(cpu);
   eq(monitor.pins['P1.0'].edges, 0);
@@ -77,7 +77,7 @@ test('GPIO：非对称波形、重复写入和停振', () => {
   const { cpu, monitor, pin } = tracePins('CLR P1.0\nCLR P1.0\nSETB P1.0\nCLR P1.0', 4);
   eq(pin.edges, 3);
   eq(monitor.measure(pin, cpu.cycles, 12).duty, 100 / 3);
-  eq(monitor.measure(pin, cpu.cycles + 6, 12), null);
+  eq(monitor.measure(pin, cpu.cycles + 18, 12), null);
 });
 
 test('GPIO：高阻输入、开漏释放及低电平驱动', () => {
@@ -274,7 +274,7 @@ test('指令表：长度/机器周期与外部权威表逐条一致（Keil+Actel
     const e = STC.opcodes.byOp[r.op];
     if (!e) { if (r.op !== 0xA5) lenBad.push(hx(r.op)); continue; }
     if (r.bytes !== null && e.len !== r.bytes) lenBad.push(`${hx(r.op)} ${e.mnemonic} 我=${e.len} 参考=${r.bytes}`);
-    if (r.cycles !== null && e.cycles !== r.cycles) cycBad.push(`${hx(r.op)} ${e.mnemonic} 我=${e.cycles} 参考=${r.cycles}`);
+    if (r.cycles !== null && e.classicCycles !== r.cycles) cycBad.push(`${hx(r.op)} ${e.mnemonic} 我=${e.classicCycles} 参考=${r.cycles}`);
     if (r.mnemonic && e.mnemonic.replace(/[^A-Z]/g, '') !== r.mnemonic.replace(/[^A-Z]/g, '')) mnBad.push(hx(r.op));
   }
   eq(lenBad, [], '长度不一致');
@@ -639,10 +639,37 @@ test('CPU：每条指令都产生写入追踪（供可视化）', () => {
   eq(s1.text, 'MOV A,#05H');
   eq(s2.text, 'MOV 30H,A');
 });
-test('CPU：机器周期累计', () => {
+test('STC-Y5：255 个操作码归并为手册的 111 种指令和 283 个时钟', () => {
+  const forms = new Map();
+  for (const entry of STC.opcodes.byOp) {
+    if (!entry) continue;
+    const key = entry.sig.replace(/@R[01]/g, '@Ri');
+    if (forms.has(key)) eq(entry.cycles, forms.get(key), key);
+    forms.set(key, entry.cycles);
+  }
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const clocks of forms.values()) counts[clocks]++;
+  eq(counts, [0, 22, 37, 31, 12, 8, 1]);
+  eq([...forms.values()].reduce((a, b) => a + b, 0), 283);
+});
+
+test('STC-Y5：片内 MOVX 读写、查表、分支、乘除及时钟累计', () => {
+  const { cpu } = cpuOf('MOVX A,@DPTR\nMOVX @DPTR,A\nMOVX A,@R0\nMOVX @R1,A\nMOVC A,@A+PC\nMOVC A,@A+DPTR\nMUL AB\nDIV AB\nMOV R2,#2\nDJNZ R2,$');
+  const costs = [2, 3, 3, 4, 4, 5, 2, 6, 2, 4, 4];
+  eq(costs.map(() => cpu.step().cycles), costs);
+  eq(cpu.cycles, costs.reduce((a, b) => a + b, 0));
+});
+
+test('保留 A5 按 NOP 处理时同步推进时钟与步数', () => {
+  const { cpu } = cpuOf('DB 0A5H');
+  eq(cpu.step().cycles, 1);
+  eq([cpu.steps, cpu.cycles, cpu.pc], [1, 1, 1]);
+});
+
+test('CPU：STC15 系统时钟累计', () => {
   const { cpu } = cpuOf('ORG 0\nNOP\nMOV A,#1\nMOV DPTR,#1234H\nEND');
   stepN(cpu, 3);
-  eq(cpu.cycles, 1 + 1 + 2);
+  eq(cpu.cycles, 1 + 2 + 3);
 });
 
 /* ==========================================================================
