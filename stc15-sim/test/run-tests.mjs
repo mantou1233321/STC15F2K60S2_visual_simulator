@@ -46,6 +46,98 @@ function cpuOf(src, entry) {
 }
 function stepN(cpu, n) { for (let i = 0; i < n; i++) cpu.step(); }
 
+function pair() {
+  const board = new STC.Circuit();
+  const a = board.add('U1', STC.boardPrograms.sender), b = board.add('U2');
+  board.connect(a, b);
+  board.connect(b, a);
+  return { board, a, b };
+}
+
+test('PCB：双机计数回传、LED 和数码管输出', () => {
+  const {board,a,b} = pair();
+  board.advance(13000);
+  eq([a.cpu.sfr[0x80],b.cpu.sfr[0x90],b.cpu.sfr[0xa0]], [5,5,0x6d]);
+  eq(board.links.map(l=>l.count),[6,6]);
+  eq(board.events.slice(-2).map(e=>[e.from,e.to,e.value]),[['U1','U2',5],['U2','U1',5]]);
+});
+
+test('PCB：串口帧按 8N1、低位在前驱动 TX/RX，完整一帧后才置位 RI/TI', () => {
+  const board = new STC.Circuit();
+  const a = board.add('U1','MOV SCON,#50H\nMOV SBUF,#55H\nSJMP $');
+  const b = board.add('U2','MOV SCON,#50H\nSJMP $');
+  board.connect(a,b);
+  board.advance(6 + 1041);
+  eq(board.events.length,0);
+  eq(a.pins.pins['P3.1'].history,b.pins.pins['P3.0'].history);
+  eq(a.pins.pins['P3.1'].edges,10);
+  board.advance(1);
+  eq([a.cpu.sfr[0x98],b.cpu.sfr[0x98],b.cpu.sfr[0x99]],[0x52,0x51,0x55]);
+});
+
+test('PCB：同一发送端可连接多个接收端，拒绝 RX 冲突', () => {
+  const {board,a,b}=pair();
+  const c=board.add('U3');
+  board.connect(a,c);
+  let rejected=false;
+  try { board.connect(b,c); } catch (_) { rejected=true; }
+  ok(rejected);
+  board.advance(13000);
+  eq(c.cpu.sfr[0x90],5);
+  board.remove(b);
+  eq(board.links.length,1);
+  eq(board.links[0].to.id,'U3');
+});
+
+test('PCB：波特率不符和 REN 未打开均不交付数据', () => {
+  const {board,b}=pair();
+  b.baud=9600;
+  board.advance(1100);
+  eq(board.events[0].status,'波特率不符');
+  eq(b.cpu.sfr[0x98]&1,0);
+  b.baud=115200;
+  board.reset();
+  board.advance(500);
+  b.cpu.sfr[0x98]=0x40;
+  board.advance(600);
+  eq(board.events[0].status,'接收未启用');
+});
+
+test('PCB：断开进行中的帧立即释放 RX，复位清除队列', () => {
+  const {board,a,b}=pair();
+  board.advance(100);
+  eq(b.cpu.readBit(0xb0),0);
+  board.disconnect(board.links[0]);
+  eq(b.cpu.readBit(0xb0),1);
+  board.advance(1000);
+  eq(board.events[0].status,'未连接');
+  board.reset();
+  eq([board.time,a.cpu.steps,b.cpu.steps,board.events.length,a.tx],[0,0,0,0,null]);
+});
+
+test('PCB：开关只影响引脚输入，读改写仍访问锁存器', () => {
+  const board=new STC.Circuit();
+  const a=board.add('U1','MOV A,P3\nANL P3,#0FFH\nSJMP $');
+  board.key(a,true);
+  board.resetChip(a);
+  board.step(a);
+  board.step(a);
+  eq([a.cpu.getA(),a.cpu.sfr[0xb0]],[0xfb,0xff]);
+  board.key(a,false);
+  eq(a.cpu.readBit(0xb2),1);
+});
+
+test('PCB：子界面单步同步推进其他 CPU，程序和 RAM 独立', () => {
+  const board=new STC.Circuit();
+  const a=board.add('U1','DIV AB'), b=board.add('U2','NOP\nINC A\nSJMP $');
+  board.step(a);
+  eq([a.cpu.steps,b.cpu.steps,b.cpu.getA(),board.time],[1,3,1,6]);
+  a.cpu.iram[40]=0xaa;
+  eq(b.cpu.iram[40],0);
+  board.resetChip(a);
+  eq(b.cpu.getA(),1);
+});
+
 test('Keil：A51 与已知 Intel HEX 方波样例一致', () => {
   const read = name => fs.readFileSync(new URL('../examples/blink.' + name, import.meta.url), 'utf8');
   const src = asmOk(read('a51'));

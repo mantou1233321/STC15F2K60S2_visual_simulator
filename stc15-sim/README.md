@@ -2,7 +2,9 @@
 
 **中文**（本文件） | [English summary](#english-summary) | [仓库首页 / Repository README](../README.md)
 
-![界面截图](docs/screenshot.png)
+![板级工作台](docs/board.png)
+
+[PCB 工作台使用说明](docs/board.md) · 默认打开多芯片串口示例，点击芯片进入调试器。原单机示例保留在「独立模拟器」和 `index.html#sim`。
 
 > **AI 声明 / AI disclosure**：本模拟器的全部代码、测试与文档均由 **AI 编码代理**（DeepSeek Harness 的
 > deepseek-flash 代理）生成，人类负责提需求、评审与反馈缺陷；**未在实物芯片上对拍验证**，
@@ -30,7 +32,7 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 71 unit checks + 160 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 78 unit checks + 160 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
 - **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
 
@@ -165,7 +167,7 @@ node serve.mjs 8099      # 或 npm start
 - **位寻址**：`20H~2FH`（位地址 `00H~7FH`）+ 13 个位可寻址 SFR（`80H~FFH` 中地址能被 8 整除者）。
 - **标志位**：`CY/AC/F0/RS1/RS0/OV/P` 按 8051 硬件规则更新（加减法进位/半进位/溢出、`DA A` 十进制调整、`MUL/DIV`、奇偶标志 P）。
 - **堆栈**：SP 复位 `07H`；`LCALL/ACALL` 先压返回地址低字节再压高字节，`RET/RETI` 反向弹出。
-- **未模拟（有意从简）**：定时器/串口/ADC/PCA/看门狗/EEPROM(IAP)/中断响应等**外设行为**。
+- **独立模拟器未模拟**：定时器/串口/ADC/PCA/看门狗/EEPROM(IAP)/中断响应等**外设行为**。
   这些 SFR 可以读、可以写、值会正常显示与变化，但不会产生硬件动作；`RETI` 按 `RET` 处理。
   模拟器聚焦「**指令集 + 存储器 + 寄存器**」本身。
 - **时序**：按 [STC15F2K60S2 手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页的 STC-Y5 表逐操作码计时。当前指令旁的 T 表示系统时钟数。111 种指令各执行一次合计 283T。
@@ -266,7 +268,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 71 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 78 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -286,7 +288,7 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 71 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 78 项，失败 0 项
 ```
 
 ---
@@ -305,7 +307,7 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           71 项自动化测试
+│   ├── run-tests.mjs           78 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
 │   ├── ui-selftest.html        浏览器集成自测页（160 项）
 │   ├── ui-shot.html            截图辅助页
@@ -343,11 +345,11 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 71 项单元测试 + 160 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 78 项单元测试 + 160 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。
-4. **外设有意未实现**（见「已知限制」）。
+4. **外设仅部分实现**（见「已知限制」）。
 5. **AI 下载的第三方资料**中含无许可证或 GPL 项目，**均未入库**（见 `../.gitignore`）。
 6. **不提供任何担保**，项目按「现状」提供。
 

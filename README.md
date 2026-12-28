@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 71 unit + 160 browser](https://img.shields.io/badge/tests-71%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 78 unit + 160 browser](https://img.shields.io/badge/tests-78%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -15,7 +15,9 @@
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
 
-![界面截图](stc15-sim/docs/screenshot.png)
+![双机 UART 仿真工作台](stc15-sim/docs/board.png)
+
+**[PCB 工作台操作说明](stc15-sim/docs/board.md)** · 拖动芯片和外设，点击芯片进入原有调试器。板级支持多芯片 UART1 互联、LED 灯组、数码管和开关。采用数字逻辑模型，波特率在器件属性中设置。
 
 ## 功能
 
@@ -41,7 +43,7 @@ LOOP: CPL P1.0
 ```
 
 - 在默认 12 MHz 系统时钟下，CPL bit 与 SJMP 各耗时 3T。两个翻转构成一个完整周期，合计 12T（1 µs），频率 1 MHz，占空比 50%。时钟设置只影响换算，运行速度滑块只控制每帧指令数。
-- 每条指令结束时按 Px、PxM1 和 PxM0 计算空载逻辑状态。H 取所选供电电压，L 为 0 V，高阻输入与开漏释放显示 Z。显示 P0～P4 和 P5.0～P5.5 的逻辑位，实际引出取决于封装。未模拟外部输入、负载、复用外设或真实 1T 时序。
+- 每条指令结束时按 Px、PxM1 和 PxM0 计算空载逻辑状态。H 取所选供电电压，L 为 0 V，高阻输入与开漏释放显示 Z。显示 P0～P4 和 P5.0～P5.5 的逻辑位，实际引出取决于封装。板级支持开关输入和 UART1 收发，未计算负载效应及引脚内部传播延迟。
 - 波形保留最近 80 个系统时钟周期。频率根据最近两个同向边沿计算，进入高阻或连续两个测得周期无变化时清除读数。切换视图继续采样，复位清空历史。
 
 
@@ -105,7 +107,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 # 方式 3：直接双击 stc15-sim/index.html（脚本都是经典 <script>，不需要服务器）
 ```
 
-默认载入的是演示程序（内部 RAM 求和 + 位操作 + 子程序调用），点「单步执行」或按 `F8` 即可开始。
+默认进入双机串口示例。点「运行」观察计数回传，点击芯片进入调试器。点「独立模拟器」或打开 `index.html#sim` 使用原有 RAM 求和示例。
 
 **详细文档（中文）**：[`stc15-sim/README.md`](stc15-sim/README.md) —— 汇编语法细节、模拟器实现口径、
 常见坑、验证方式与已知限制。
@@ -141,7 +143,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 71 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 78 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -152,7 +154,7 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 
 ## 已知限制
 
-- **不模拟外设**：定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
+- **外设限制**：板级 UART1 支持模式 1 轮询。独立模拟器中的定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
   不产生硬件动作；`RETI` 按 `RET` 处理。模拟器聚焦「指令集 + 存储器 + 寄存器」本身。
 - **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
 - REG51.INC 和 REG52.INC 使用内置符号代替。暂不支持自定义头文件、宏、条件汇编、多模块链接及 C51 源码编译。
@@ -174,7 +176,7 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
    （如 IE2 位分配、PSW 复位值、XRAM 片内/片外分界 `0700H`、用户区最后 14 字节归属），
    已在 `research/stc15f2k60s2-memory.md` 中逐条标注为"未证实"。若用于课程作业、产品设计或
    硬件调试，请以官方手册与实物测试为准。
-4. **外设有意未实现**（见「已知限制」）。
+4. **外设仅部分实现**（见「已知限制」）。
 5. **AI 也下载了第三方资料**用于核对，其中含无许可证或 GPL 项目，**均未入库**（见 `.gitignore`）。
 6. **不提供任何担保**：本项目按「现状」提供，作者与 AI 均不对使用后果负责。
 
@@ -205,7 +207,7 @@ write assembly → assemble → **step through it instruction by instruction**, 
 where each instruction lives, of **every byte of internal RAM / XRAM / SFR / program Flash**, and of the
 **PC / SP / DPTR / PSW** registers. The simulator uses zero dependencies, no build step (vanilla JavaScript + HTML + CSS).
 
-![Screenshot](stc15-sim/docs/screenshot.png)
+![PCB workbench](stc15-sim/docs/board.png)
 
 ## Features
 
@@ -270,7 +272,7 @@ node stc15-sim/serve.mjs 8099      # then open http://127.0.0.1:8099/
 # Option 3: just open stc15-sim/index.html directly (plain <script> tags, no server needed)
 ```
 
-A demo program is loaded by default; press `F8` to start stepping.
+The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chip to debug its firmware, drag devices to arrange them, or click TX then RX to connect them. The board uses a shared 12 MHz time base and manually configured baud rates. Open `index.html#sim` for the standalone debugger.
 
 ## Repository layout
 
@@ -301,7 +303,7 @@ A demo program is loaded by default; press `F8` to start stepping.
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 71 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 78 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
@@ -313,7 +315,7 @@ Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnem
 
 ## Known limitations
 
-- **No peripheral emulation**: timers, UART, ADC, PCA, watchdog, interrupt dispatch and EEPROM/IAP only show
+- **Standalone debugger peripheral limits**: timers, UART, ADC, PCA, watchdog, interrupt dispatch and EEPROM/IAP only show
   register values; they produce no hardware behaviour, and `RETI` is treated as `RET`. The focus is
   deliberately "instruction set + memory + registers".
 - **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
@@ -339,7 +341,7 @@ results and pushed iterations based on real-world use. Specifically:
    on-chip/off-chip XRAM boundary, ownership of the last 14 bytes of the user area) and are explicitly marked
    as unverified in `research/stc15f2k60s2-memory.md`. For coursework, product design or hardware debugging,
    trust the official manual and real measurements instead.
-4. **Peripherals are intentionally not implemented** (see "Known limitations").
+4. **Peripheral emulation is partial** (see "Known limitations").
 5. **The AI also downloaded third-party material** for cross-checking; anything unlicensed or GPL is
    excluded from this repository (see `.gitignore`).
 6. **No warranty**: this project is provided "as is", without any guarantee of correctness or fitness.

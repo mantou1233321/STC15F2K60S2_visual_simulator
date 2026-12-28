@@ -22,13 +22,17 @@
         if (w.space === 'sfr' && !w.same && byAddress[w.addr]) this.sample(byAddress[w.addr], cpu);
       }
     }
-    sample(port, cpu) {
-      const { sfr, cycles } = cpu;
+    external(cpu, addr, cycles) {
+      this.sample(byAddress[addr], cpu, cycles);
+    }
+    sample(port, cpu, cycles = cpu.cycles) {
+      const { sfr } = cpu;
       for (let bit = 0; bit < port.width; bit++) {
         const name = port.name + '.' + bit;
         const latch = (sfr[port.data] >> bit) & 1;
         const mode = (((sfr[port.m1] >> bit) & 1) << 1) | ((sfr[port.m0] >> bit) & 1);
-        const level = mode === 2 || (mode === 3 && latch) ? 'Z' : latch;
+        const grounded = cpu.externalLow && (cpu.externalLow[port.data] & (1 << bit));
+        const level = grounded ? 0 : mode === 2 || (mode === 3 && latch) ? 'Z' : latch;
         let pin = this.pins[name];
         if (!pin) {
           pin = this.pins[name] = { name, level, edges: 0, history: [{ cycles, level }] };

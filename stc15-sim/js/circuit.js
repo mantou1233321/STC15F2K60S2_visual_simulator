@@ -1,0 +1,201 @@
+// Virtual board. Instruction completions and UART stop bits share a 12 MHz time base.
+(function (STC) {
+  'use strict';
+  const SCON = 0x98, SBUF = 0x99, P3 = 0xb0;
+  const sender = `; U1 · 发送 0～9，按下 K1 时发送 0
+ORG 0
+MOV SCON,#50H
+MOV R7,#0
+NEXT: JB P3.2,SEND
+      MOV R7,#0
+SEND: MOV SBUF,R7
+TX:   JNB TI,TX
+      CLR TI
+RX:   JNB RI,RX
+      MOV A,SBUF
+      CLR RI
+      MOV P0,A
+      INC R7
+      CJNE R7,#10,NEXT
+      MOV R7,#0
+      SJMP NEXT
+END`;
+  const receiver = `; U2 · 收到字节后显示低 8 位，并回传原值
+ORG 0
+MOV SCON,#50H
+MOV DPTR,#TABLE
+WAIT: JNB RI,WAIT
+      MOV A,SBUF
+      CLR RI
+      MOV P1,A
+      MOV SBUF,A
+      ANL A,#0FH
+      MOVC A,@A+DPTR
+      MOV P2,A
+TX:   JNB TI,TX
+      CLR TI
+      SJMP WAIT
+TABLE: DB 3FH,06H,5BH,4FH,66H,6DH,7DH,07H
+       DB 7FH,6FH,77H,7CH,39H,5EH,79H,71H
+END`;
+
+  function createChip(id, source = receiver) {
+    const asm = STC.keil.compile(source);
+    if (!asm.ok) throw new Error(asm.errors[0].msg);
+    const cpu = new STC.CPU();
+    const chip = { id, cpu, asm, source, loaded: source, baud: 115200, pins: new STC.PinMonitor() };
+    cpu.loadRom(asm.rom, 0);
+    return chip;
+  }
+
+  class Circuit {
+    constructor() {
+      this.chips = [];
+      this.links = [];
+      this.events = [];
+      this.time = 0;
+    }
+    add(id, source) {
+      if (this.chips.some(c => c.id === id)) throw new Error('重复芯片编号');
+      const c = createChip(id, source);
+      this.chips.push(c);
+      this.resetChip(c);
+      return c;
+    }
+    remove(c) {
+      this.chips = this.chips.filter(x => x !== c);
+      for (const link of [...this.links]) if (link.from === c || link.to === c) this.disconnect(link);
+    }
+    disconnect(link) {
+      this.links = this.links.filter(l => l !== link);
+      this.drive(link.to, 1, 1);
+    }
+    abort(c) {
+      c.tx = null;
+      this.drive(c, 2, 1);
+      for (const link of this.links) if (link.from === c) this.drive(link.to, 1, 1);
+    }
+    connect(from, to) {
+      if (!this.chips.includes(from) || !this.chips.includes(to)) throw new Error('未知芯片');
+      if (from === to) throw new Error('请选择另一颗芯片的 RX');
+      if (this.links.some(l => l.to === to)) throw new Error(to.id + ' 的 RX 已占用，请先断开');
+      this.links.push({ from, to, count: 0 });
+    }
+    resetChip(c) {
+      if (c.tx) this.abort(c);
+      c.cpu.reset();
+      c.cpu.externalLow = new Uint8Array(256);
+      if (c.pressed) c.cpu.externalLow[P3] = 4;
+      c.pins.reset(c.cpu);
+      c.pins.uartBaud = () => c.baud;
+      c.pins.now = () => this.time - c.epoch;
+      c.lastWrite = { iram: {}, xram: {}, sfr: {} };
+      c.initial = { iram: c.cpu.iram.slice(), xram: c.cpu.xram.slice(), sfr: c.cpu.sfr.slice() };
+      c.lastStep = null;
+      c.tx = null;
+      c.rx = 0;
+      c.epoch = this.time;
+      this.schedule(c);
+    }
+    reset() {
+      this.time = 0;
+      this.events = [];
+      for (const c of this.chips) c.tx = null;
+      for (const c of this.chips) this.resetChip(c);
+      for (const link of this.links) link.count = 0;
+    }
+    schedule(c) {
+      const cpu = c.cpu;
+      c.next = c.asm && !c.asm.blanked && c.asm.codeBytes ?
+        this.time + (STC.opcodes.byOp[cpu.rom[cpu.pc]]?.cycles || 1) : Infinity;
+    }
+    key(c, pressed) {
+      c.pressed = pressed;
+      this.drive(c, 4, !pressed);
+    }
+    drive(c, mask, high) {
+      const low = c.cpu.externalLow;
+      low[P3] = high ? low[P3] & ~mask : low[P3] | mask;
+      c.pins.external(c.cpu, P3, this.time - c.epoch);
+    }
+    // Start bit, 8 LSB-first data bits, then stop. Round from the frame origin.
+    shift(c) {
+      const tx = c.tx;
+      if (tx.bit === 10) return this.finish(c);
+      const level = tx.bit === 0 ? 0 : tx.bit === 9 ? 1 : (tx.value >> (tx.bit-1)) & 1;
+      this.drive(c, 2, level);
+      for (const link of tx.targets) {
+        if (this.links.includes(link)) this.drive(link.to, 1, level);
+      }
+      tx.bit++;
+      tx.next = tx.start + Math.ceil(tx.bit * 12000000 / tx.baud);
+    }
+    log(from, to, value, status) {
+      this.events.push({ time: this.time, from: from.id, to: to?.id || '—', value, status });
+      if (this.events.length > 100) this.events.shift();
+    }
+    receive(c, value) {
+      const sfr = c.cpu.sfr;
+      if ((sfr[SCON] & 0xd0) !== 0x50) return '接收未启用';
+      if (sfr[SCON] & 1) return '接收溢出';
+      sfr[SBUF] = c.rx = value;
+      sfr[SCON] |= 1;
+      return '已接收';
+    }
+    finish(c) {
+      const tx = c.tx;
+      c.tx = null;
+      c.cpu.sfr[SCON] |= 2;
+      let connected = false;
+      for (const link of this.links) {
+        if (link.from !== c || !tx.targets.includes(link) || link.to.epoch > tx.start) continue;
+        connected = true;
+        const status = tx.baud === link.to.baud ? this.receive(link.to, tx.value) : '波特率不符';
+        if (status === '已接收') link.count++;
+        this.log(c, link.to, tx.value, status);
+      }
+      if (!connected) this.log(c, null, tx.value, '未连接');
+    }
+    execute(c) {
+      const s = c.lastStep = c.cpu.step();
+      for (const w of s.writes) {
+        c.lastWrite[w.space][w.addr] = { ...w, step: c.cpu.steps };
+        if (w.space !== 'sfr' || w.addr !== SBUF) continue;
+        // SBUF has separate hardware receive and transmit buffers at one address.
+        c.cpu.sfr[SBUF] = c.rx;
+        if ((c.cpu.sfr[SCON] & 0xc0) !== 0x40) this.log(c, null, w.to, '需模式 1');
+        else if (c.tx) this.log(c, null, w.to, '发送忙');
+        else {
+          c.tx = { value: w.to, start: this.time, baud: c.baud, bit: 0,
+            targets: this.links.filter(l => l.from === c) };
+          this.shift(c);
+        }
+      }
+      c.pins.step(c.cpu, s.writes);
+      this.schedule(c);
+    }
+    // All nodes due at a timestamp execute together. UART completion precedes polling.
+    tick(limit = Infinity) {
+      let next = Infinity;
+      for (const c of this.chips) next = Math.min(next, c.next, c.tx?.next ?? Infinity);
+      if (!Number.isFinite(next) || next > limit) return false;
+      this.time = next;
+      for (const c of this.chips) if (c.tx?.next === next) this.shift(c);
+      for (const c of this.chips) if (c.next === next) this.execute(c);
+      return true;
+    }
+    advance(clocks) {
+      const end = this.time + clocks;
+      while (this.tick(end)) { /* drain due events */ }
+      this.time = end;
+    }
+    step(c) {
+      const before = c.cpu.steps;
+      if (!Number.isFinite(c.next)) return null;
+      while (c.cpu.steps === before && this.tick()) { /* advance peers */ }
+      return c.lastStep;
+    }
+  }
+  STC.Circuit = Circuit;
+  STC.boardPrograms = { sender, receiver };
+})(globalThis.STC);

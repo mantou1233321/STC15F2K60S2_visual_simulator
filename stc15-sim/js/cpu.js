@@ -113,9 +113,9 @@
     }
   };
 
-  CPU.prototype.readDirect = function (addr) {
+  CPU.prototype.readDirect = function (addr, latch) {
     addr &= 0xFF;
-    return addr < 0x80 ? this.iram[addr] : this.sfr[addr];
+    return addr < 0x80 ? this.iram[addr] : this.sfr[addr] & ~(!latch && this.externalLow ? this.externalLow[addr] : 0);
   };
   CPU.prototype.writeDirect = function (addr, v) {
     addr &= 0xFF;
@@ -127,13 +127,13 @@
   CPU.prototype.writeXram = function (addr, v) { this._writeXram(addr, v); };
   CPU.prototype.readRom = function (addr) { return this.rom[addr & 0xFFFF]; };
 
-  CPU.prototype.readBit = function (bitAddr) {
+  CPU.prototype.readBit = function (bitAddr, latch) {
     bitAddr &= 0xFF;
     if (bitAddr < 0x80) {
       var b = this.iram[0x20 + (bitAddr >> 3)];
       return (b >> (bitAddr & 7)) & 1;
     }
-    return (this.sfr[bitAddr & 0xF8] >> (bitAddr & 7)) & 1;
+    return (this.readDirect(bitAddr & 0xF8, latch) >> (bitAddr & 7)) & 1;
   };
   CPU.prototype.writeBit = function (bitAddr, v) {
     bitAddr &= 0xFF;
@@ -300,7 +300,7 @@
           /* ANL/ORL C,bit 与 C,/bit */
           this.setFlag('CY', f(this.flag('CY'), rd(1)) & 1);
         } else if (kinds[0] === 'direct') {
-          this.writeDirect(opVal(0), f(this.readDirect(opVal(0)), rd(1)));
+          this.writeDirect(opVal(0), f(this.readDirect(opVal(0), true), rd(1)));
         } else {
           this.setA(f(this.getA(), rd(1)));
         }
@@ -311,7 +311,7 @@
         if (kinds[0] === 'DPTR') {
           this.setDPTR((this.getDPTR() + 1) & 0xFFFF);
         } else {
-          wr(0, (rd(0) + delta) & 0xFF);
+          wr(0, ((kinds[0] === 'direct' ? this.readDirect(opVal(0), true) : rd(0)) + delta) & 0xFF);
         }
         break;
       }
@@ -364,7 +364,7 @@
       case 'CPL': {
         if (kinds[0] === 'A') this.setA(~this.getA() & 0xFF);
         else if (kinds[0] === 'C') this.setFlag('CY', this.flag('CY') ^ 1);
-        else this.writeBit(opVal(0), this.readBit(opVal(0)) ^ 1);
+        else this.writeBit(opVal(0), this.readBit(opVal(0), true) ^ 1);
         break;
       }
       case 'SETB': {
@@ -433,14 +433,14 @@
       case 'JB': if (this.readBit(opVal(0))) jumpTo((this.pc + rel8(opVal(1))) & 0xFFFF); break;
       case 'JNB': if (!this.readBit(opVal(0))) jumpTo((this.pc + rel8(opVal(1))) & 0xFFFF); break;
       case 'JBC': {
-        if (this.readBit(opVal(0))) {
+        if (this.readBit(opVal(0), true)) {
           this.writeBit(opVal(0), 0);
           jumpTo((this.pc + rel8(opVal(1))) & 0xFFFF);
         }
         break;
       }
       case 'DJNZ': {
-        var nv = (rd(0) - 1) & 0xFF;
+        var nv = ((kinds[0] === 'direct' ? this.readDirect(opVal(0), true) : rd(0)) - 1) & 0xFF;
         wr(0, nv);
         if (nv !== 0) jumpTo((this.pc + rel8(opVal(1))) & 0xFFFF);
         break;

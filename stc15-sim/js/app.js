@@ -394,6 +394,7 @@
     asm.blockMap = new Array(256).fill(0);
     asm.codeBytes = 0;
     asm.blanked = true;
+    if (activeNode) { circuit.abort(activeNode); circuit.schedule(activeNode); }
     state.byteOwner = null;
     state.flashTotal = 0;
     state.lastStep = null;
@@ -415,6 +416,8 @@
     state.asm.blockMap = s.blockMap;
     state.asm.codeBytes = s.codeBytes;
     state.asm.listing = s.listing;
+    state.asm.blanked = false;
+    if (activeNode) circuit.schedule(activeNode);
     state.byteOwner = s.byteOwner;
     state.flashTotal = s.flashTotal;
     state.lastErase = null;
@@ -884,6 +887,11 @@
 
   function doStep() {
     if (!state.asm) return null;
+    if (activeNode) {
+      var event = circuit.step(activeNode);
+      if (event) state.lastStep = event;
+      return event;
+    }
     var s = state.cpu.step();
     pins.step(state.cpu, s.writes);
     applyWrites(s);
@@ -925,7 +933,7 @@
     var n = parseInt(el.speed.value, 10) || 1;
     for (var i = 0; i < n; i++) {
       var s = doStep();
-      if (!s) break;
+      if (!s) { pause(); return; }
       if (state.cpu.steps > MAX_RUN_STEPS) {
         pause('已达到最大执行步数（' + MAX_RUN_STEPS + '），已暂停', 'warn');
         return;
@@ -963,15 +971,26 @@
   }
 
   function resetCpu() {
-    state.cpu.reset();
-    pins.reset(state.cpu);
+    if (activeNode) {
+      activeNode.asm = state.asm;
+      circuit.resetChip(activeNode);
+    } else {
+      state.cpu.reset();
+      pins.reset(state.cpu);
+    }
     /* 真机复位后 PC = 0000H（不是“第一条指令的地址”）：若 0000H 没有代码，
        会先执行空片的 FFH。这里严格按硬件行为来，并在汇编时给出提示。 */
     if (state.asm) state.cpu.loadRom(state.asm.rom, 0);
+    else state.cpu.loadRom(new Uint8Array(65536).fill(255), 0);
     state.lastStep = null;
     state.pcHistory = [];
     state.stopFlag = false;
     snapshotInitial();
+    if (activeNode) {
+      activeNode.initial = state.initial;
+      activeNode.lastWrite = state.lastWrite;
+      circuit.schedule(activeNode);
+    }
   }
 
   function runToCursor() {
@@ -981,7 +1000,7 @@
     var target = state.cursorAddr, guard = 0;
     while (state.cpu.pc !== target && guard++ < MAX_RUN_STEPS) {
       var s = doStep();
-      if (!s) break;
+      if (!s) { pause(); break; }
     }
     if (guard >= MAX_RUN_STEPS) flashMsg('运行步数超限，未到达光标行', 'warn');
     refreshAll();
@@ -1044,6 +1063,9 @@
     /* 只有汇编成功才替换当前程序，避免失败时内部状态与界面不一致 */
     res.blanked = false;
     state.asm = res;
+    state.lastErase = null;
+    el.fUndo.classList.add('hidden');
+    if (activeNode) activeNode.loaded = el.source.value;
     resetCpu();
     renderListing();
     /* 光标默认停在程序入口，这样 F10「运行到光标行」可直接跳到入口
@@ -1165,7 +1187,7 @@
     el.btnAsm.addEventListener('click', guard('汇编并载入', assembleAndLoad));
     el.btnClear.addEventListener('click', guard('清空', function () {
       pause(); el.source.value = ''; clearMsg(); updateGutter();
-      state.asm = null; resetCpu(); renderListing(); refreshAll();
+      state.asm = null; state.lastErase = null; el.fUndo.classList.add('hidden'); resetCpu(); renderListing(); refreshAll();
       el.asmStatus.textContent = '尚未汇编'; el.asmStatus.className = 'status status-idle';
     }));
     el.btnStep.addEventListener('click', guard('单步执行', stepOnce));
@@ -1179,6 +1201,7 @@
       if (!state.asm || state.asm.entry === undefined) { flashMsg('请先汇编并载入程序', 'warn'); return; }
       pause();
       state.cpu.pc = state.asm.entry & 0xFFFF;
+      if (activeNode) circuit.schedule(activeNode);
       state.lastStep = null;
       state.pcHistory = [];
       refreshAll();
@@ -1204,6 +1227,7 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      if ($('debugger').hidden) return;
       if (e.key === 'F8') { e.preventDefault(); stepOnce(); }
       else if (e.key === 'F5') { e.preventDefault(); state.running ? pause() : run(); }
       else if (e.key === 'F9') { e.preventDefault(); pause(); resetCpu(); state.lastStep = null; refreshAll(); }
@@ -1261,7 +1285,7 @@
       el.fAddr.blur();
     });
     /* 全片擦除：第一次点击进入待确认状态，3 秒内再点一次才真正擦除 */
-    var eraseTimer = 0;
+    eraseTimer = 0;
     el.fErase.addEventListener('click', guard('全片擦除', function () {
       if (!eraseTimer) {
         el.fErase.textContent = '再点一次确认擦除';
@@ -1291,7 +1315,7 @@
 
     // 支持用 #iram / #xram / #sfr 直接定位到某个存储区视图
     var hash = (location.hash || '').replace('#', '');
-    if (hash && document.querySelector('.tab[data-space="' + hash + '"]')) {
+    if (['iram','xram','sfr','flash','pins','hardware'].includes(hash)) {
       document.querySelector('.tab[data-space="' + hash + '"]').click();
     }
   }
@@ -1371,12 +1395,67 @@
     assembleAndLoad();
   }
 
+  // The debugger binds to the same CPU and memory objects as the board scheduler.
+  var activeNode = null, circuit = null, standalone, eraseTimer = 0;
+  function bindNode(node, board) {
+    pause();
+    if (!standalone) {
+      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: el.source.value,
+        initial: state.initial, lastWrite: state.lastWrite, lastStep: state.lastStep };
+    }
+    activeNode = node;
+    circuit = board;
+    var chosen = node || standalone;
+    state.cpu = chosen.cpu;
+    state.asm = chosen.asm;
+    pins = chosen.pins;
+    state.initial = chosen.initial;
+    state.lastWrite = chosen.lastWrite;
+    state.lastStep = chosen.lastStep;
+    state.lastErase = chosen.lastErase;
+    el.fUndo.classList.toggle('hidden', !state.lastErase);
+    state.pcHistory = [];
+    state.cursorAddr = state.cpu.pc;
+    el.source.value = chosen.source;
+    el.source.setSelectionRange(0, 0);
+    el.source.scrollTop = 0;
+    updateGutter();
+    clearMsg();
+    $('pinBank').replaceChildren();
+    $('pinClock').disabled = !!node;
+    $('pinClock').value = node ? 12 : (chosen.clock || 12);
+    pinView = STC.createPinView(pins, state.cpu);
+    renderListing();
+    markCursorRow();
+    refreshAll();
+    el.asmStatus.textContent = !state.asm ? '未载入' : '已载入 ' + state.asm.codeBytes + ' 字节';
+    el.asmStatus.className = 'status status-idle';
+    el.footTip.textContent = node ? '板级联调 · 单步时其他芯片同步推进' : '独立模拟器';
+    if (node && node.source !== node.loaded) flashMsg('编辑区与当前固件不同，请汇编并载入后再运行新程序。', 'warn');
+  }
+  function leaveNode() {
+    pause();
+    clearTimeout(eraseTimer);
+    eraseTimer = 0;
+    el.fErase.classList.remove('armed');
+    el.fErase.textContent = '⨯ 全片擦除';
+    var current = activeNode || standalone;
+    if (!current) {
+      standalone = { cpu: state.cpu, pins: pins };
+      current = standalone;
+    }
+    Object.assign(current, { asm: state.asm, source: el.source.value, lastStep: state.lastStep,
+      lastWrite: state.lastWrite, initial: state.initial, lastErase: state.lastErase, clock: $('pinClock').value });
+    activeNode = circuit = null;
+  }
+
   /* 供自动化自测调用（不影响正常使用） */
   window.STC = window.STC || {};
   window.STC.ui = {
     toggleFullscreen: function () { toggleFullscreen(); },
     updateFullBtn: function () { updateFullBtn(); },
     setRadix: function (r) { setRadix(r, false); },
+    bindNode: bindNode, leaveNode: leaveNode,
     state: state
   };
 

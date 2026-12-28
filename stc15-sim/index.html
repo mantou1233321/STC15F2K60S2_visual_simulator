@@ -7,9 +7,75 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<div id="board" hidden>
+  <header class="pcb-head">
+    <div class="pcb-logo"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="18" height="18" rx="3"/><path d="M10 0v5m8-5v5M10 23v5m8-5v5M0 10h5m-5 8h5m18-8h5m-5 8h5"/><rect x="11" y="11" width="6" height="6"/></svg> STC<span>LAB</span></div>
+    <h1>电路仿真工作台</h1>
+    <div class="pcb-spacer"></div>
+    <button id="projectOpen">打开工程</button><input type="file" id="projectFile" accept=".json" hidden>
+    <button id="projectSave">保存工程</button>
+    <button id="solo">独立模拟器 ↗</button>
+  </header>
+  <div class="pcb-tools">
+    <button id="boardRun" class="pcb-primary">▶　运行</button>
+    <button id="boardStep" title="推进所有芯片到下一个指令或串口事件">▷|　单步</button>
+    <button id="boardReset">↺　复位</button>
+    <select id="boardSpeed" aria-label="仿真步长"><option value="120">10 µs / 帧</option><option value="600" selected>50 µs / 帧</option><option value="2400">200 µs / 帧</option><option value="12000">1 ms / 帧</option></select>
+    <div class="pcb-spacer"></div>
+    <span id="boardState">已暂停</span><output id="boardTime"></output>
+    <button id="boardDemo">双机示例</button>
+  </div>
+  <div class="pcb-work">
+    <div class="pcb-left">
+      <section class="pcb-stage">
+        <div class="pcb-caption"><b>PCB 视图</b><span id="boardHint" role="status">点击芯片进入调试 · 拖动器件布局 · 依次点 TX 和 RX 连线</span></div>
+        <div class="pcb-scroll">
+          <svg id="pcb" viewBox="0 0 960 548" xmlns="http://www.w3.org/2000/svg" aria-label="交互式虚拟 PCB">
+            <defs>
+              <pattern id="pcbDots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".8" fill="#bafedd" opacity=".13"/></pattern>
+              <linearGradient id="boardFill" x2="1" y2="1"><stop stop-color="#125c50"/><stop offset="1" stop-color="#073f38"/></linearGradient>
+              <linearGradient id="package" x2=".5" y2="1"><stop stop-color="#383f45"/><stop offset="1" stop-color="#151a20"/></linearGradient>
+              <linearGradient id="lead"><stop stop-color="#757f86"/><stop offset=".45" stop-color="#eef5f4"/><stop offset="1" stop-color="#929fa0"/></linearGradient>
+            </defs>
+            <g id="silk"></g><g id="nets" fill="none"></g><g id="devices"></g>
+          </svg>
+        </div>
+        <div class="pcb-foot"><span>●　UART 1</span><span>●　GPIO</span><span>STC-Y5　/　12 MHz　/　1T</span></div>
+      </section>
+      <section class="pcb-log">
+        <div class="pcb-caption"><b>串口监视器</b><span>虚拟 UART · 8N1</span><div class="pcb-spacer"></div><button id="clearTrace">清空</button></div>
+        <div class="pcb-console"><table><thead><tr><th>时间 / ms</th><th>发送</th><th>接收</th><th>HEX</th><th>十进制</th><th>状态</th></tr></thead><tbody id="trace"></tbody></table></div>
+      </section>
+    </div>
+    <aside class="pcb-side">
+      <section>
+        <h2>器件库</h2>
+        <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 开关</button></div>
+      </section>
+      <section>
+        <h2>芯片实例 <small id="chipCount"></small></h2>
+        <div id="chipList"></div>
+      </section>
+      <section>
+        <h2>器件属性</h2>
+        <select id="partSelect" aria-label="选择器件"></select>
+        <div id="partConfig"></div>
+        <div class="pcb-row"><button id="enterChip">调试芯片 ↗</button><button id="removePart">移除</button></div>
+      </section>
+      <section>
+        <h2>串口连线</h2>
+        <div id="linkList"></div>
+        <div class="pcb-row"><select id="wireTX" aria-label="TX 芯片"></select><span>→</span><select id="wireRX" aria-label="RX 芯片"></select><button id="connectWire" title="添加 TX → RX 连线">＋</button></div>
+        <p>TX 为 P3.1，RX 为 P3.0。双向通信需两条交叉连线。断线后可复位重发。</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<div id="debugger">
 
 <header class="topbar">
   <div class="brand">
+    <button class="btn" id="backBoard">← PCB 工作台</button><strong id="debugLabel"></strong>
     <span class="chipbadge">STC15F2K60S2</span>
     <h1>汇编语言可视化模拟器</h1>
     <span class="sub">8051 内核 · 1T · 60KB Flash · 256B 内部 RAM + 1792B 片内 XRAM</span>
@@ -243,7 +309,7 @@
         <div class="pin-scope">
           <div id="pinTitle"></div>
           <div id="pinStats"></div>
-          <svg viewBox="0 0 440 104" role="img" aria-label="最近 80 个系统时钟周期的电平波形">
+          <svg viewBox="0 0 440 104" role="img" aria-label="引脚电平波形">
             <text x="4" y="20">H</text><text x="4" y="56">Z</text><text x="4" y="92">L</text>
             <path stroke="#383f46" d="M24 16H424 M24 52H424 M24 88H424 M24 8V96 M124 8V96 M224 8V96 M324 8V96 M424 8V96"/>
             <path id="pinWave" stroke="#35d07f" stroke-width="2" fill="none"/>
@@ -281,6 +347,7 @@
 </footer>
 
 <div id="tip" class="tip hidden"></div>
+</div>
 
 <script src="js/opcodes.js"></script>
 <script src="js/sfr-data.js"></script>
@@ -290,7 +357,9 @@
 <script src="js/cpu.js"></script>
 <script src="js/pins.js"></script>
 <script src="js/pin-view.js"></script>
+<script src="js/circuit.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
+<script src="js/board.js"></script>
 </body>
 </html>
