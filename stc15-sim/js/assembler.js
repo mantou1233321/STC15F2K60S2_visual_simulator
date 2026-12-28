@@ -46,6 +46,14 @@
     return parts.filter(function (p, idx, arr) { return !(p === '' && arr.length === 1); });
   }
 
+  // 布局和编码共用同一解码规则，避免转义字符导致后续标号偏移。
+  function dataString(token) {
+    var match = /^("|')(.*)\1$/.exec(token);
+    if (!match) return null;
+    var escapes = { n: '\n', r: '\r', t: '\t', '0': '\0', '\\': '\\' };
+    return match[2].replace(/\\([nrt0\\])/g, function (_, key) { return escapes[key]; });
+  }
+
   function isIdent(s) { return /^[A-Za-z_?$][A-Za-z0-9_?]*$/.test(s); }
 
   /** 编辑距离（用于“未定义符号”的近似拼写建议） */
@@ -503,12 +511,10 @@
           o.len = 0;
           o.isData = true;
           o.dataWidth = (op === 'DW' || op === 'DEFW') ? 2 : 1;
-          // 只有单字符串且无逗号时长度可确定为字符串长度，其余按逐个表达式 1 个元素
           var total = 0;
           for (var d = 0; d < o.operands.length; d++) {
-            var tk = o.operands[d];
-            if (/^".*"$/.test(tk) || /^'.*'$/.test(tk)) total += (tk.length - 2);
-            else total += o.dataWidth;
+            var literal = dataString(o.operands[d]);
+            total += (literal === null ? 1 : literal.length) * o.dataWidth;
           }
           o.len = total;
           cur = (cur + o.len) & 0xFFFF;
@@ -599,9 +605,8 @@
       } else if (o2.isData) {
         for (var d2 = 0; d2 < o2.operands.length; d2++) {
           var tk2 = o2.operands[d2];
-          var sm = /^"(.*)"$/s.exec(tk2) || /^'(.*)'$/s.exec(tk2);
-          if (sm) {
-            var str = sm[1].replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\0/g, '\0').replace(/\\\\/g, '\\');
+          var str = dataString(tk2);
+          if (str !== null) {
             for (var ci = 0; ci < str.length; ci++) {
               if (o2.dataWidth === 2) { bytes.push(0); bytes.push(str.charCodeAt(ci) & 0xFF); }
               else bytes.push(str.charCodeAt(ci) & 0xFF);

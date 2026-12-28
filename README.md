@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)
-![Tests: 54 unit + 153 browser](https://img.shields.io/badge/tests-54%20unit%20%2B%20153%20browser-blue.svg)
+![Tests: 57 unit + 153 browser](https://img.shields.io/badge/tests-57%20unit%20%2B%20153%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -115,7 +115,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 54 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 57 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -271,7 +271,7 @@ A demo program is loaded by default; press `F8` to start stepping.
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 54 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 57 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 

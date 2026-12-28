@@ -177,6 +177,19 @@ test('汇编：前向标签（需要迭代收敛）', () => {
   const r = asmOk('ORG 0\nSJMP NEXT\nNOP\nNEXT: MOV A,#1\nEND');
   eq(bytes(r, 0, 4), [0x80, 0x01, 0x00, 0x74]);
 });
+test('DW 字符串按字长分配地址，后续指令不覆盖数据', () => {
+  const r = asmOk('LJMP NEXT\nDW "AB",1234H\nNEXT: RET\nEND');
+  eq(bytes(r, 0, 10), [2, 0, 9, 0, 65, 0, 66, 0x12, 0x34, 0x22]);
+});
+test('DB 转义字符按解码后的长度定位标签', () => {
+  const r = asmOk("DB 'A\\n',0\nNEXT: SJMP NEXT\nEND");
+  eq(bytes(r, 0, 5), [65, 10, 0, 0x80, 0xfe]);
+});
+test('DB 连续反斜杠只解码一次', () => {
+  const r = asmOk('DB "\\\\n"\nEND');
+  eq(bytes(r, 0, 2), [92, 110]);
+});
+
 test('汇编：伪指令 EQU / BIT / DATA / ORG / DB / DW / DS', () => {
   eq(bytes(asmOk('COUNT EQU 5\nORG 0\nMOV A,#COUNT\nEND'), 0, 2), [0x74, 0x05]);
   eq(bytes(asmOk('FLAG BIT 20H.3\nORG 0\nSETB FLAG\nEND'), 0, 2), [0xD2, 0x03]);
