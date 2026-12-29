@@ -15,9 +15,21 @@
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
 
-![双机 UART 仿真工作台](stc15-sim/docs/board.png)
+## 界面预览
 
-**[PCB 工作台操作说明](stc15-sim/docs/board.md)** · 拖动芯片和外设，点击芯片进入原有调试器。板级支持多芯片 UART1 互联、LED 灯组、数码管和开关。采用数字逻辑模型，波特率在器件属性中设置。
+### PCB 模拟父界面
+
+打开 [PCB 工作台](stc15-sim/docs/board.md) 即可运行双机串口示例。U1 向 U2 发送数字，U2 用数码管显示收到的值并回传。下方的总线监视器记录每次收发。
+
+![PCB 模拟父界面，U1 和 U2 通过 UART 双向通信](stc15-sim/docs/board.png)
+
+### 程序模拟子界面
+
+点击上图左侧的 **U1**，即可查看这颗芯片正在执行的汇编程序、寄存器和内存。单步执行时，板上的其他芯片也会同步推进。点击左上角的「← PCB 工作台」返回整板。
+
+![程序模拟子界面，U1 的汇编源码、当前指令、寄存器和内部 RAM](stc15-sim/docs/debugger.png)
+
+### I²C 外设示例
 
 **[0.96 英寸 OLED 示例](stc15-sim/docs/board.md#i2c)** · 打开 PCB 工作台，点击「OLED 示例」和「运行」，拨动 PCF8574 开关即可观察 SSD1306 屏幕和 LED 联动。还可添加 AT24C02 存储器。
 
@@ -211,7 +223,13 @@ write assembly → assemble → **step through it instruction by instruction**, 
 where each instruction lives, of **every byte of internal RAM / XRAM / SFR / program Flash**, and of the
 **PC / SP / DPTR / PSW** registers. The simulator uses zero dependencies, no build step (vanilla JavaScript + HTML + CSS).
 
-![PCB workbench](stc15-sim/docs/board.png)
+## Interface preview
+
+![PCB workbench with two MCUs connected over UART](stc15-sim/docs/board.png)
+
+Click **U1** on the board to inspect its source, current instruction, registers and memory. Use the top-left button to return to the PCB.
+
+![U1 program debugger](stc15-sim/docs/debugger.png)
 
 ## Features
 

@@ -2,9 +2,21 @@
 
 **中文**（本文件） | [English summary](#english-summary) | [仓库首页 / Repository README](../README.md)
 
-![板级工作台](docs/board.png)
+## 界面预览
 
-[PCB 工作台使用说明](docs/board.md) · 默认打开多芯片串口示例，点击芯片进入调试器。原单机示例保留在「独立模拟器」和 `index.html#sim`。
+### PCB 模拟父界面
+
+打开 [PCB 工作台](docs/board.md) 即可运行双机串口示例。U1 向 U2 发送数字，U2 用数码管显示收到的值并回传。下方的总线监视器记录每次收发。
+
+![PCB 模拟父界面，U1 和 U2 通过 UART 双向通信](docs/board.png)
+
+### 程序模拟子界面
+
+点击上图左侧的 **U1**，即可查看这颗芯片正在执行的汇编程序、寄存器和内存。单步执行时，板上的其他芯片也会同步推进。点击左上角的「← PCB 工作台」返回整板。
+
+![程序模拟子界面，U1 的汇编源码、当前指令、寄存器和内部 RAM](docs/debugger.png)
+
+### I²C 外设示例
 
 **[0.96 英寸 OLED 示例](docs/board.md#i2c)** · 打开 PCB 工作台，点击「OLED 示例」和「运行」，拨动 PCF8574 开关即可观察 SSD1306 屏幕和 LED 联动。还可添加 AT24C02 存储器。
 
