@@ -198,8 +198,8 @@
         doc.querySelector('#codemap div[data-block="3"]').click();
         ok(/0300H/.test(doc.querySelector('#fGrid .rowlab').textContent), '点代码空间图的块可跳到对应 Flash 页');
 
-        // ---- 深色滚动条 / 深色原生控件 ----
-        ok(win.getComputedStyle(doc.documentElement).colorScheme === 'dark', '根元素声明 color-scheme: dark（原生滚动条/下拉框走深色）');
+        // ---- 主题滚动条 / 原生控件 ----
+        ok(win.getComputedStyle(doc.documentElement).colorScheme === doc.documentElement.dataset.theme, '原生控件跟随当前主题');
         var sbRules = 0;
         try {
           for (var si = 0; si < doc.styleSheets.length; si++) {
@@ -210,9 +210,9 @@
             }
           }
         } catch (e5) { /* file:// 下无法读取 cssRules，忽略 */ }
-        ok(sbRules >= 4, '样式表里有 ' + sbRules + ' 条 ::-webkit-scrollbar 规则（深色滚动条）');
+        ok(sbRules >= 4, '样式表里有 ' + sbRules + ' 条 ::-webkit-scrollbar 规则（主题滚动条）');
         var srcStyle = win.getComputedStyle(doc.getElementById('source'));
-        ok(srcStyle.getPropertyValue('--sb-track').trim() === '#0f0f0f', '编辑器轨道色跟随自身底色（' + srcStyle.getPropertyValue('--sb-track').trim() + '）');
+        ok(srcStyle.getPropertyValue('--sb-track').trim() === (doc.documentElement.dataset.theme === 'light' ? '#ffffff' : '#1e1e1e'), '编辑器轨道色跟随自身底色（' + srcStyle.getPropertyValue('--sb-track').trim() + '）');
 
         // ---- 全片擦除（一键把 Flash 写回 FFH）+ 撤销 ----
         ok(!!doc.getElementById('fErase'), 'Flash 工具栏有「全片擦除」按钮');

@@ -104,7 +104,7 @@
   <!-- ======================= 左：编辑器 ======================= -->
   <section class="panel panel-editor">
     <div class="panel-head">
-      <h2>汇编源程序</h2>
+      <h2 id="editorTitle">汇编源程序</h2>
       <div class="panel-actions">
         <button id="btnAsm" class="btn btn-primary" title="Ctrl+Enter">汇编并载入</button>
         <button id="btnClear" class="btn btn-ghost">清空</button>
@@ -115,7 +115,19 @@
       <button class="btn" id="openKeil">打开 A51 / HEX</button>
       <button class="btn btn-ghost" id="saveA51">保存 A51</button>
       <button class="btn btn-ghost" id="saveHex" title="从编辑区重新生成 Intel HEX">导出 HEX</button>
+      <button class="btn" id="projectMode">多文件工程</button>
     </div>
+    <div class="keil-files" id="moduleTools" hidden>
+      <input type="file" id="modulePicker" hidden multiple accept=".a51,.asm,.inc,.json">
+      <button class="btn" id="moduleNew">＋ 新建</button>
+      <button class="btn" id="moduleImport" title="批量添加 A51 / ASM / INC，或打开源码工程 JSON">导入文件</button>
+      <button class="btn" id="moduleRename">重命名</button>
+      <button class="btn" id="moduleRemove">移除</button>
+      <button class="btn" id="moduleSave">保存工程</button>
+      <button class="btn" id="moduleMap">链接映射</button>
+      <button class="btn" id="moduleDemo">多文件示例</button>
+    </div>
+    <nav id="moduleTabs" aria-label="工程文件" hidden></nav>
     <div class="editor-wrap">
       <div id="gutter" class="gutter" aria-hidden="true"></div>
       <textarea id="source" spellcheck="false" wrap="off"></textarea>
@@ -366,12 +378,14 @@
 <script src="js/chips.js"></script>
 <script src="js/assembler.js"></script>
 <script src="js/keil.js"></script>
+<script src="js/linker.js"></script>
 <script src="js/cpu.js"></script>
 <script src="js/pins.js"></script>
 <script src="js/pin-view.js"></script>
 <script src="js/circuit.js"></script>
 <script src="js/i2c.js"></script>
 <script src="js/oled-demo.js"></script>
+<script src="js/project.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
 <script src="js/board.js"></script>

@@ -275,7 +275,7 @@
 
     // 符号定义：NAME EQU/DATA/BIT/= expr
     var dm = /^([A-Za-z_?][A-Za-z0-9_?]*)\s+(EQU|DATA|IDATA|XDATA|CODE|BIT|SET|=)\s+(.+)$/i.exec(t);
-    if (dm) {
+    if (dm && dm[1].toUpperCase() !== 'EXTRN') {
       obj.op = dm[2].toUpperCase() === '=' ? 'EQU' : dm[2].toUpperCase();
       obj.label = obj.label || dm[1];
       obj.operands = [dm[3].trim()];
@@ -415,7 +415,7 @@
     var rawLines = String(source).replace(/\r\n?/g, '\n').split('\n');
     var objs = rawLines.map(function (l, i) { return parseLine(l, i + 1); });
 
-    var symbols = Object.create(null);
+    var symbols = Object.assign(Object.create(null), opts.externals);
     var afterEndLabels = Object.create(null);   // END 之后被忽略的标号：名字 → 行号
     var errors = [], warnings = [], hints = [], warnedKeys = Object.create(null);
 
@@ -509,7 +509,7 @@
         }
         if (op === 'SEGMENT' || op === 'USING' || op === 'PUBLIC' || op === 'EXTRN' || op === 'NAME' ||
             op === 'TITLE' || op === 'PAGE' || op === 'LIST' || op === 'NOLIST' || op === '$NOMOD51' || op === '$MOD51') {
-          if (op === 'PUBLIC') warn(o, '忽略不支持的伪指令 ' + op + '（模拟器不需要多模块链接）');
+          if (op === 'PUBLIC') warn(o, '忽略不支持的伪指令 ' + op + '（请在多文件工程中链接）');
           continue;
         }
         if (op === '$INCLUDE' || op === 'INCLUDE') continue;
@@ -744,7 +744,7 @@
       if (!firstInstr) firstInstr = listing[q];
       if (listing[q].addr === 0) { hasCodeAtZero = true; break; }
     }
-    if (firstInstr && !hasCodeAtZero) {
+    if (!opts.module && firstInstr && !hasCodeAtZero) {
       hint({ line: firstInstr.line, raw: firstInstr.src },
         '复位后 PC 从 0000H 开始取指，但 0000H 处没有指令：真机与本模拟器都会先执行空片的 FFH' +
         '（相当于连续的 MOV R7,A / INC R0 之类的单字节指令），一路滑到 ' + OP.hex(firstInstr.addr, 4) +
@@ -766,6 +766,7 @@
     }
 
     return {
+      lines: opts.module ? objs : undefined,
       ok: errors.length === 0,
       rom: rom,
       used: used,

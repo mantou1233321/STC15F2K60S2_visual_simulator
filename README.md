@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 84 unit + 160 browser](https://img.shields.io/badge/tests-84%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 91 unit + 160 browser](https://img.shields.io/badge/tests-91%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -39,6 +39,12 @@
 点击上图左侧的 **U1**，即可查看这颗芯片正在执行的汇编程序、寄存器和内存。单步执行时，板上的其他芯片也会同步推进。点击左上角的「← PCB 工作台」返回整板。
 
 ![程序模拟子界面，U1 的汇编源码、当前指令、寄存器和内部 RAM](stc15-sim/docs/debugger.png)
+
+### 单芯片多文件工程
+
+点击「多文件工程」→「多文件示例」，即可调试主程序、LED 驱动和 INC 头文件。每颗芯片独立管理源码，支持 PUBLIC / EXTRN、段分配、链接映射和整工程 HEX 导出。原单文件模式保留。
+
+[操作与链接规则](stc15-sim/docs/linker.md) · [示例工程](stc15-sim/examples/multi-file.json) · [多文件调试截图](stc15-sim/docs/project.png)
 
 ### I²C 外设示例
 
@@ -170,7 +176,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 84 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 91 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -184,7 +190,7 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 - **外设限制**：板级 UART1 支持模式 1 轮询。独立模拟器中的定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
   不产生硬件动作；`RETI` 按 `RET` 处理。模拟器聚焦「指令集 + 存储器 + 寄存器」本身。
 - **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
-- REG51.INC 和 REG52.INC 使用内置符号代替。暂不支持自定义头文件、宏、条件汇编、多模块链接及 C51 源码编译。
+- REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。暂不支持宏、条件汇编及 C51 源码编译。
 
 ## AI 声明
 
@@ -336,7 +342,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 84 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 91 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
@@ -352,7 +358,7 @@ Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnem
   register values; they produce no hardware behaviour, and `RETI` is treated as `RET`. The focus is
   deliberately "instruction set + memory + registers".
 - **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
-- REG51.INC and REG52.INC use built-in symbols. Custom includes, macros, conditional assembly, linking and C51 source compilation are unsupported.
+- REG51.INC and REG52.INC use built-in symbols. Each MCU supports a separate multi-file A51 project with local includes, PUBLIC / EXTRN, relocatable segments and linked HEX export. Keil OBJ/LIB files, macros, conditional assembly and C51 compilation are unsupported.
 
 ## AI disclosure
 

@@ -150,7 +150,7 @@
   async function poll() {
     try {
       const result = await api('status', job);
-      const changed = result.state === 'ready' && snapshot !== $('source').value;
+      const changed = result.state === 'ready' && !STC.linker.same(snapshot,STC.ui.sourceSnapshot());
       status(changed ? '编辑区已改变，请取消后重新识别。' : result.message, changed ? 'error' : result.state);
       $('ispProgress').value = result.progress;
       if (['error', 'done'].includes(result.state)) {
@@ -179,7 +179,7 @@
     try {
       const name = $('ispPort').value;
       if (!name) throw new Error('请先刷新并选择烧录串口');
-      snapshot = $('source').value;
+      snapshot = STC.ui.sourceSnapshot();
       const asm = STC.keil.compile(snapshot);
       if (!asm.ok) throw new Error('第 ' + asm.errors[0].line + ' 行：' + asm.errors[0].msg);
       if (!asm.used[0]) throw new Error('缺少 0000H 复位向量，请检查固件');
@@ -202,7 +202,7 @@
 
   async function decide(write) {
     if (write) {
-      if (snapshot !== $('source').value) {
+      if (!STC.linker.same(snapshot,STC.ui.sourceSnapshot())) {
         status('编辑区已改变，请取消后重新识别。', 'error');
         return;
       }

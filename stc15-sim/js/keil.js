@@ -76,6 +76,7 @@
   }
 
   function compile(source) {
+    if (typeof source !== "string") return STC.linker.link(source);
     return /^\s*:/.test(source) ? importHex(source) : STC.assembler.assemble(source, { maxAddr: limit - 1 });
   }
 

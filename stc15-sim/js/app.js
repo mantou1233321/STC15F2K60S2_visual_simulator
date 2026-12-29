@@ -445,7 +445,7 @@
     var li = state.byteOwner ? state.byteOwner[a] : -1;
     if (li >= 0 && asm) {
       var it = asm.listing[li];
-      rows.push(['所属源码', '第 ' + it.line + ' 行']);
+      rows.push(['所属源码', (it.file ? it.file+' ' : '') + '第 ' + it.line + ' 行']);
       var off = a - it.addr;
       rows.push(['所在' + (it.kind === 'data' ? '数据行' : '指令'),
         it.text + '（第 ' + (off + 1) + '/' + it.bytes.length + ' 字节）']);
@@ -669,12 +669,16 @@
       row.innerHTML =
         '<span class="col-addr">' + addrTxt + '</span>' +
         '<span class="col-bytes">' + bytesTxt + '</span>' +
-        '<span class="col-text">' + (it.label ? esc(it.label) + ': ' : '') + esc(it.text) + '</span>' +
-        '<span class="col-src">' + esc(it.src || '') + '</span>';
+        '<span class="col-text">' + (it.label && it.kind !== 'label' ? esc(it.label) + ': ' : '') + esc(it.text) + '</span>' +
+        '<span class="col-src">' + esc((it.file ? it.file+':'+it.line+'  ' : '')+(it.src || '')) + '</span>';
       if (it.addr !== null) {
         row.dataset.a = it.addr;
         row.dataset.len = it.kind === 'label' ? 0 : (it.bytes.length || 1);
         row.dataset.line = it.line;
+        if (it.file) {
+          row.title = it.file+':'+it.line+' · 双击定位源码';
+          row.ondblclick = () => project.locate(it.file,it.line);
+        }
         state.rows.push(row);
       }
       frag.appendChild(row);
@@ -1017,12 +1021,20 @@
     el.msgBox.scrollTop = el.msgBox.scrollHeight;
   }
 
+  var project;
+  function diagnostic(d,item) {
+    if (!item.file) return;
+    d.dataset.file=item.file;
+    d.querySelector('.ln').textContent=item.file+':'+item.line;
+    d.onclick=()=>project.locate(item.file,item.line);
+  }
+
   function assembleAndLoad() {
     pause();
     clearMsg();
     updateGutter();
     var res;
-    try { res = STC.keil.compile(el.source.value); }
+    try { res = STC.keil.compile(project.snapshot()); }
     catch (err) {
       el.asmStatus.textContent = '载入失败';
       el.asmStatus.className = 'status status-err';
@@ -1035,12 +1047,14 @@
       d.className = 'msg msg-err';
       d.innerHTML = '<span class="ln">第' + e.line + '行</span><span class="txt">' + esc(e.msg) +
         (e.text ? '<br><code>' + esc(e.text) + '</code>' : '') + '</span>';
+      diagnostic(d,e);
       el.msgBox.appendChild(d);
     });
     warns.forEach(function (w) {
       var d = document.createElement('div');
       d.className = 'msg msg-warn';
       d.innerHTML = '<span class="ln">第' + w.line + '行</span><span class="txt">' + esc(w.msg) + '</span>';
+      diagnostic(d,w);
       el.msgBox.appendChild(d);
     });
     (res.hints || []).forEach(function (h) {
@@ -1048,6 +1062,7 @@
       d.className = 'msg msg-info';
       d.innerHTML = '<span class="ln">第' + h.line + '行</span><span class="txt">' + esc(h.msg) +
         (h.text ? '<br><code>' + esc(h.text) + '</code>' : '') + '</span>';
+      diagnostic(d,h);
       el.msgBox.appendChild(d);
     });
 
@@ -1065,7 +1080,7 @@
     state.asm = res;
     state.lastErase = null;
     el.fUndo.classList.add('hidden');
-    if (activeNode) activeNode.loaded = el.source.value;
+    if (activeNode) activeNode.loaded = project.snapshot();
     resetCpu();
     renderListing();
     /* 光标默认停在程序入口，这样 F10「运行到光标行」可直接跳到入口
@@ -1083,7 +1098,7 @@
       if (res.startAddr) flashMsg('0000H 为空，可点击「跳到入口」定位到最低地址', 'warn');
       return;
     }
-    if (instrCount === 0) {
+    if (instrCount === 0 && !res.map) {
       /* 0 条指令不能算“成功”，否则用户会以为载入了却什么也看不到 */
       el.asmStatus.textContent = '没有可载入的代码（0 字节）';
       el.asmStatus.className = 'status status-run';
@@ -1094,10 +1109,10 @@
       el.footTip.textContent = '程序存储器为空';
       return;
     }
-    el.asmStatus.textContent = '汇编成功：' + instrCount + ' 条指令 / ' + res.codeBytes + ' 字节';
+    el.asmStatus.textContent = (res.map ? '链接成功：' : '汇编成功：') + instrCount + ' 条指令 / ' + res.codeBytes + ' 字节';
     el.asmStatus.className = 'status status-ok';
     setRunStatus('已就绪', 'status-idle');
-    flashMsg('汇编完成：代码 ' + res.codeBytes + ' 字节，入口地址 ' + hexH(res.entry, 4) +
+    flashMsg((res.map ? '链接完成 · '+res.symbols.length+' 个符号 · 代码 ' : '汇编完成：代码 ') + res.codeBytes + ' 字节，入口地址 ' + hexH(res.entry, 4) +
       (warns.length ? '，' + warns.length + ' 条警告' : ''), 'ok');
     el.footTip.textContent = '符号表 ' + res.symbols.length + ' 项';
   }
@@ -1130,11 +1145,13 @@
     let original = el.source.value;
     $('openKeil').onclick = () => picker.click();
     picker.onchange = async function () {
+      const generation = project.generation;
       const file = picker.files[0];
       picker.value = '';
       if (!file) return;
       try {
         const buffer = await file.arrayBuffer();
+        if (generation !== project.generation) return;
         let source;
         try { source = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
         catch (_) { source = new TextDecoder('gb18030', { fatal: true }).decode(buffer); }
@@ -1152,7 +1169,7 @@
 
     function download(text, ext) {
       const a = document.createElement('a');
-      a.download = name + ext;
+      a.download = project.name ? (ext==='.hex' ? (activeNode?.id || 'target')+'.hex' : project.name) : name + ext;
       a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1164,14 +1181,15 @@
     $('saveHex').onclick = function () {
       try {
         // 始终检查当前编辑区，避免汇编失败后导出上次的固件。
-        const result = STC.keil.compile(el.source.value);
-        if (!result.ok) throw new Error('第 ' + result.errors[0].line + ' 行：' + result.errors[0].msg);
+        const result = STC.keil.compile(project.snapshot());
+        if (!result.ok) throw new Error((result.errors[0].file || '')+' 第 ' + result.errors[0].line + ' 行：' + result.errors[0].msg);
         download(STC.keil.exportHex(result), '.hex');
       } catch (err) { flashMsg('导出失败：' + err.message, 'err'); }
     };
   }
 
   function bindEvents() {
+    project = STC.createProjectEditor({updateGutter,build:assembleAndLoad,notify:flashMsg,clear:clearMsg});
     bindKeilFiles();
     /* 未捕获的脚本错误也显示在消息区，便于定位 */
     window.addEventListener('error', function (ev) {
@@ -1187,6 +1205,7 @@
     el.btnAsm.addEventListener('click', guard('汇编并载入', assembleAndLoad));
     el.btnClear.addEventListener('click', guard('清空', function () {
       pause(); el.source.value = ''; clearMsg(); updateGutter();
+      if (project.name) { el.source.dispatchEvent(new Event('input')); return; }
       state.asm = null; state.lastErase = null; el.fUndo.classList.add('hidden'); resetCpu(); renderListing(); refreshAll();
       el.asmStatus.textContent = '尚未汇编'; el.asmStatus.className = 'status status-idle';
     }));
@@ -1400,7 +1419,7 @@
   function bindNode(node, board) {
     pause();
     if (!standalone) {
-      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: el.source.value,
+      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active,
         initial: state.initial, lastWrite: state.lastWrite, lastStep: state.lastStep };
     }
     activeNode = node;
@@ -1416,7 +1435,7 @@
     el.fUndo.classList.toggle('hidden', !state.lastErase);
     state.pcHistory = [];
     state.cursorAddr = state.cpu.pc;
-    el.source.value = chosen.source;
+    project.load(chosen.source,chosen.activeFile);
     el.source.setSelectionRange(0, 0);
     el.source.scrollTop = 0;
     updateGutter();
@@ -1431,7 +1450,7 @@
     el.asmStatus.textContent = !state.asm ? '未载入' : '已载入 ' + state.asm.codeBytes + ' 字节';
     el.asmStatus.className = 'status status-idle';
     el.footTip.textContent = node ? '板级联调 · 单步时其他芯片同步推进' : '独立模拟器';
-    if (node && node.source !== node.loaded) flashMsg('编辑区与当前固件不同，请汇编并载入后再运行新程序。', 'warn');
+    if (node && !STC.linker.same(node.source,node.loaded)) flashMsg('编辑区与当前固件不同，请汇编并载入后再运行新程序。', 'warn');
   }
   function leaveNode() {
     pause();
@@ -1444,8 +1463,9 @@
       standalone = { cpu: state.cpu, pins: pins };
       current = standalone;
     }
-    Object.assign(current, { asm: state.asm, source: el.source.value, lastStep: state.lastStep,
+    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, lastStep: state.lastStep,
       lastWrite: state.lastWrite, initial: state.initial, lastErase: state.lastErase, clock: $('pinClock').value });
+    if (STC.linker.same(current.source,current.loaded)) current.source=current.loaded;
     activeNode = circuit = null;
   }
 
@@ -1456,6 +1476,7 @@
     updateFullBtn: function () { updateFullBtn(); },
     setRadix: function (r) { setRadix(r, false); },
     bindNode: bindNode, leaveNode: leaveNode,
+    sourceSnapshot: () => project.snapshot(),
     state: state
   };
 

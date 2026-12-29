@@ -995,6 +995,60 @@ test('综合：定时器风格的软件延时（DJNZ 嵌套计数）', () => {
   eq(cpu.steps, 1 + 100 * 12 + 1);
 });
 
+function link(...sources) {
+  return STC.keil.compile({files:sources.map((source,i)=>typeof source==='string'?{name:'m'+i+'.a51',source}:source)});
+}
+test('链接：跨模块 LCALL、局部标号隔离、HEX 往返和执行',()=>{
+  const r=link('EXTRN CODE (foo)\nORG 0\nlocal: LCALL foo\nSJMP $\nEND\nNOP',
+    'PUBLIC FOO\nlocal:\nFOO: MOV A,#42H\nRET');
+  ok(r.ok,JSON.stringify(r.errors));
+  eq(Array.from(r.rom.slice(0,8)),[18,0,5,128,254,116,66,34]);
+  eq(STC.keil.importHex(STC.keil.exportHex(r)).codeBytes,8);
+  const cpu=new STC.CPU();
+  cpu.loadRom(r.rom,0);
+  cpu.step(); cpu.step(); cpu.step();
+  eq([cpu.pc,cpu.getA()],[3,66]);
+});
+test('链接：双向引用、代码段重入与固定地址避让',()=>{
+  const r=link('PUBLIC start\nEXTRN CODE (work)\nCSEG AT 0\nLJMP start\napp SEGMENT CODE\nRSEG app\nstart: LCALL work\nRSEG app\nSJMP $',
+    'EXTRN CODE (start)\nPUBLIC work\nwork: LJMP start');
+  ok(r.ok,JSON.stringify(r.errors));
+  eq(Array.from(r.rom.slice(0,11)),[2,0,3,18,0,8,128,254,2,0,3]);
+  ok(r.map.includes('0008H  CODE  WORK'));
+});
+test('链接：DATA 与 BIT 段分配，数据预留不写入 Flash',()=>{
+  const r=link('EXTRN DATA (buf), BIT (ready)\nMOV buf,#1\nSETB ready',
+    'PUBLIC buf,ready\nvars SEGMENT DATA\nflags SEGMENT BIT\nRSEG vars\nbuf: DS 2\nRSEG flags\nready: DBIT 1');
+  ok(r.ok,JSON.stringify(r.errors));
+  eq(Array.from(r.rom.slice(0,5)),[117,48,1,210,0]);
+  eq(r.codeBytes,5);
+});
+test('链接：头文件、源行和循环包含',()=>{
+  const r=link('$INCLUDE (HW.INC)\nMOV A,#val',{name:'hw.inc',source:'val EQU 55H'});
+  ok(r.ok); eq(r.rom[1],85); eq([r.listing[0].file,r.listing[0].line],['m0.a51',2]);
+  const bad=link('$INCLUDE (x.inc)',{name:'x.inc',source:';a\n$INCLUDE (x.inc)'});
+  eq([bad.ok,bad.errors[0].file,bad.errors[0].line],[false,'x.inc',2]);
+});
+test('链接：拒绝私有符号访问、未解析、重名和类型冲突',()=>{
+  const lib='PUBLIC foo\nfoo: RET';
+  for (const r of [link('LCALL foo',lib),link('EXTRN CODE (foo)\nNOP'),link(lib,lib),
+    link('PUBLIC foo\nNOP'),link('EXTRN DATA (foo)\nNOP',lib),link('foo: NOP\nfoo: RET')]) ok(!r.ok);
+});
+test('链接：跨文件重叠、分支距离、Flash 容量检查',()=>{
+  for (const r of [link('ORG 0\nNOP','ORG 0\nRET'),
+    link('ORG 0\nEXTRN CODE (go)\nSJMP go','ORG 200H\nPUBLIC go\ngo: RET'),
+    link('ORG 0EFFFH\nDW 1'),link('NOP\nDSEG AT 20H\nbuf: DS 1','BSEG AT 0\nflag1: DBIT 1')]) ok(!r.ok);
+});
+test('链接：多芯片独立工程和文件名校验',()=>{
+  const board=new STC.Circuit();
+  const project={files:[{name:'a.asm',source:'MOV A,#1'},{name:'b.asm',source:'SJMP $'}]};
+  const a=board.add('U1',project), b=board.add('U2','MOV A,#2\nSJMP $');
+  board.advance(50); eq([a.cpu.getA(),b.cpu.getA()],[1,2]);
+  let rejected=false;
+  try { STC.linker.validate({files:[...project.files,{name:'A.ASM',source:''}]}); } catch { rejected=true; }
+  ok(rejected);
+});
+
 /* ========================================================================== */
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed) {

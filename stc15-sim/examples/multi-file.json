@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "name": "main.a51",
+      "source": "NAME MAIN\nEXTRN CODE (TOGGLE_LED)\nCSEG AT 0000H\n    LJMP START\nAPP SEGMENT CODE\nRSEG APP\nSTART:\n    LCALL TOGGLE_LED\n    SJMP START\nEND"
+    },
+    {
+      "name": "led.a51",
+      "source": "NAME LED\n$INCLUDE (board.inc)\nPUBLIC TOGGLE_LED\nDRIVER SEGMENT CODE\nRSEG DRIVER\nTOGGLE_LED:\n    CPL LED_PIN\n    RET\nEND"
+    },
+    {
+      "name": "board.inc",
+      "source": "; 接到 P1.0 的 LED\nLED_PIN BIT P1.0"
+    }
+  ]
+}

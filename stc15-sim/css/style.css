@@ -512,3 +512,17 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 .pcb-console tbody tr:hover { background:var(--panel2); }
 @media (max-width: 1360px) { .brand .sub { display:none; } }
 @media (max-width: 970px) { .topbar { flex-wrap:wrap; gap:8px; } }
+
+/* 每颗芯片的源码工程 */
+#moduleTools[hidden], #moduleTabs[hidden] { display:none; }
+#moduleTabs { display:flex; overflow-x:auto; background:var(--bg2); border-bottom:1px solid var(--line); }
+#moduleTabs button {
+  font:12px var(--mono); color:var(--muted); background:transparent; cursor:pointer;
+  white-space:nowrap; padding:7px 10px; border:0; border-right:1px solid var(--line);
+  border-top:2px solid transparent;
+}
+#moduleTabs button[aria-current] { color:var(--text); background:var(--panel); border-top-color:var(--accent); }
+#moduleTabs button:hover { color:var(--accent); }
+.msg[data-file] { cursor:pointer; }
+.msg[data-file] .ln { white-space:normal; overflow-wrap:anywhere; min-width:76px; max-width:42%; text-decoration:underline; }
+#msgBox pre { font:12px/1.6 var(--mono); margin:8px; }
