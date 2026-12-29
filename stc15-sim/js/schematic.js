@@ -41,13 +41,14 @@
         </g>`;
       }).join('');
   }
-  const size={chip:[160,265],key:[50,46],led:[46,112],digit:[58,112],oled:[145,108],
+  const size={vcc:[34,40],gnd:[34,40],chip:[160,265],key:[50,46],led:[46,112],digit:[58,112],oled:[145,108],
     pcf:[136,68],eeprom:[105,64],lcd:[210,126],pad:[292,92]};
   function signals(p){
     switch(p.type){
       case 'lcd':return Object.keys(STC.trainer.defaultLCD).map(k=>[(p.lines||STC.trainer.defaultLCD)[k],k]);
       case 'pad':return [['P3.6','R2'],['P3.5','R1'],['P3.4','C1'],['P3.3','C2'],['P3.2','C3']];
-      case 'key':return [['P3.2','IN']];
+      case 'key':return [[p.pin||'P3.2','OUT']];
+      case 'vcc':case 'gnd':return p.pin?[[p.pin,p.type.toUpperCase()]]:[];
       case 'led':case 'digit':return port(p.port).map((name,i)=>[name,p.type==='led'?'D'+i:'abcdefg'.charAt(i)||'dp']);
       default:return [[p.owner.bus.scl,'SCL'],[p.owner.bus.sda,'SDA']];
     }
@@ -61,10 +62,15 @@
         list.forEach(([name,label],i)=>{
           const a=pins[name], y=p.y+(i-(list.length-1)/2)*20;
           if(!a) return;
-          const x=p.x-side*size[p.type][0];
+          const x=['vcc','gnd'].includes(p.type)?p.x:p.x-side*size[p.type][0];
           nets.push({c,p,name,label,a,x,y,side,i,count:list.length});
         });
       }
+    }
+    for(const key of parts.filter(p=>p.type==='key' && p.supply)){
+      const source=parts.find(q=>q.id===key.supply);
+      const dir=key.x<key.owner.x?-1:1;
+      nets.push({c:key.owner,p:key,source,name:source.id,x:key.x+dir*size.key[0],y:key.y});
     }
     for(const {from:c,to:p} of links){
       const a=terminals(c)['P3.1'], b=terminals(p)['P3.0'];
@@ -74,6 +80,13 @@
   }
   function trace(net,index){
     const {c,p,name,label,a,x,y,side,i,count}=net;
+    if(net.source){
+      const s=net.source;
+      net.title=s.id+' → '+p.id+'.IN';
+      const path='M'+x+' '+y+'H'+s.x+'V'+s.y;
+      return `<g data-net="${index}" data-line="${s.id}" aria-label="${net.title}">
+        <path class="trace" d="${path}"/><path class="hit" d="${path}"/></g>`;
+    }
     const u=c.x+a.x,v=c.y+a.y,d=a.dir;
     const uart=p.type==='chip';
     const id=c.id+'.'+name;
@@ -90,7 +103,7 @@
       const bridge=v+y<top+bottom?top-i*8:bottom+i*8;
       path+='H'+(u+d*(16+lane))+'V'+bridge+'H'+(x-side*(16+lane))+'V'+y+'H'+x;
     }
-    const small=['led','digit','key'].includes(p.type);
+    const small=['led','digit','key','vcc','gnd'].includes(p.type);
     const tag=uart?'':`<circle cx="${x}" cy="${y}" r="3" class="contact"/>
       ${small?'':`<text class="signal" x="${x-side*6}" y="${y-4}" text-anchor="${side>0?'end':'start'}">${label}</text>`}`;
     return `<g data-net="${index}" data-line="${id}" aria-label="${net.title}">

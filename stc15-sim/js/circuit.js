@@ -91,7 +91,8 @@ END`;
         c.cpu.peripheral.connectLCD(c.lcdPins);
       }
       c.cpu.externalLow = new Uint8Array(256);
-      if (c.pressed) c.cpu.externalLow[P3] = 4;
+      c.cpu.inputLow=c.inputLow;
+      c.cpu.inputHigh=c.inputHigh;
       c.pins.reset(c.cpu);
       c.pins.uartBaud = () => c.baud;
       c.pins.now = () => this.time - c.epoch;
@@ -118,8 +119,21 @@ END`;
         this.time + (STC.opcodes.byOp[cpu.rom[cpu.pc]]?.cycles || 1) : Infinity;
     }
     key(c, pressed) {
-      c.pressed = pressed;
-      this.drive(c, 4, !pressed);
+      this.inputs(c,pressed ? [['P3.2',0]] : []);
+    }
+    // Replace this chip's complete set of active switch and rail drivers atomically.
+    inputs(c,drivers) {
+      const low=new Uint8Array(256), high=new Uint8Array(256), changed=new Set();
+      for(const [name,level] of drivers){
+        const addr=STC.chip.sfrByName[name.slice(0,2)].addr;
+        (level?high:low)[addr]|=1<<Number(name[3]);
+      }
+      for(let addr=0x80;addr<256;addr++){
+        if(low[addr]!== (c.inputLow?.[addr]||0) || high[addr]!== (c.inputHigh?.[addr]||0)) changed.add(addr);
+      }
+      c.cpu.inputLow=c.inputLow=low;
+      c.cpu.inputHigh=c.inputHigh=high;
+      for(const addr of changed) c.pins.external(c.cpu,addr,this.time-c.epoch);
     }
     drive(c, mask, high) {
       const low = c.cpu.externalLow;

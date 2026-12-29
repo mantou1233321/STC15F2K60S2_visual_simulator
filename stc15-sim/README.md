@@ -53,6 +53,10 @@
 
 ### I²C 外设示例
 
+**[数字电平输入](docs/board.md#logic)** · 点击「电平输入」打开双开关示例。闭合 K1，VCC 使 P3.5 读到 1，D0 点亮。闭合 K2，GND 使 P3.3 读到 0，D1 熄灭。可在器件属性中选择其他 GPIO。
+
+![VCC 和 GND 经单开关连接 GPIO](docs/logic.png)
+
 **[0.96 英寸 OLED 示例](docs/board.md#i2c)** · 打开 PCB 工作台，点击「OLED 示例」和「运行」，拨动 PCF8574 开关即可观察 SSD1306 屏幕和 LED 联动。还可添加 AT24C02 存储器。
 
 ![OLED 与 PCF8574 联动](docs/oled.png)

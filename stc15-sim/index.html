@@ -33,6 +33,7 @@
     <select id="boardSpeed" aria-label="仿真步长"><option value="120">10 µs / 帧</option><option value="600" selected>50 µs / 帧</option><option value="2400">200 µs / 帧</option><option value="12000">1 ms / 帧</option><option value="auto">全速 · 自适应</option></select>
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
+    <button id="logicDemo">电平输入</button>
     <button id="trainerDemo">LCD 按键板</button>
     <button id="oledDemo">OLED 示例</button>
     <button id="boardDemo">双机示例</button>
@@ -64,7 +65,8 @@
     <aside class="pcb-side">
       <section>
         <h2>器件库</h2>
-        <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 开关</button>
+        <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 单开关</button>
+          <button data-add="vcc">＋ VCC · 高电平</button><button data-add="gnd">＋ GND · 低电平</button>
           <button data-add="lcd">＋ LCD12864</button><button data-add="pad">＋ 矩阵按键</button>
           <button data-add="oled">＋ 0.96″ OLED · SSD1306</button>
           <button data-add="pcf">＋ PCF8574</button><button data-add="eeprom">＋ AT24C02</button></div>

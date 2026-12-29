@@ -31,8 +31,10 @@
         const name = port.name + '.' + bit;
         const latch = (sfr[port.data] >> bit) & 1;
         const mode = (((sfr[port.m1] >> bit) & 1) << 1) | ((sfr[port.m0] >> bit) & 1);
-        const grounded = !(cpu.readDirect(port.data) & (1 << bit)) && latch;
-        const level = grounded ? 0 : mode === 2 || (mode === 3 && latch) ? 'Z' : latch;
+        const mask=1<<bit;
+        const driven=(cpu.inputLow?.[port.data] | cpu.inputHigh?.[port.data] | cpu.externalLow?.[port.data]) & mask;
+        const value=(cpu.readDirect(port.data)>>bit)&1;
+        const level = driven || value!==latch ? value : mode === 2 || (mode === 3 && latch) ? 'Z' : latch;
         let pin = this.pins[name];
         if (!pin) {
           pin = this.pins[name] = { name, level, edges: 0, history: [{ cycles, level }] };

@@ -206,6 +206,30 @@ test('PCB：断开进行中的帧立即释放 RX，复位清除队列', () => {
   eq([board.time,a.cpu.steps,b.cpu.steps,board.events.length,a.tx],[0,0,0,0,null]);
 });
 
+test('电平源：高低驱动、锁存、读引脚、冲突和释放',()=>{
+  const board=new STC.Circuit();
+  const a=board.add('U1','MOV P3M1,#28H\nCLR P3.5\nMOV A,P3\nSJMP $');
+  board.step(a);board.step(a);
+  const pin=()=>a.pins.pins['P3.5'].level;
+  eq(pin(),'Z');
+  board.inputs(a,[['P3.5',1],['P3.3',0]]);
+  board.step(a);
+  eq([a.cpu.getA(),a.cpu.readDirect(0xb0,true),pin()],[0xf7,0xdf,1]);
+  board.inputs(a,[['P3.5',1],['P3.5',0]]);
+  eq([pin(),a.cpu.readBit(0xb5)],[0,0]);
+  board.inputs(a,[]);
+  eq([pin(),a.cpu.readBit(0xb5)],['Z',0]);
+});
+test('电平源：端口独立、复位保持且释放不覆盖其他外部输入',()=>{
+  const b=new STC.Circuit(),a=b.add('U1'),other=b.add('U2');
+  b.inputs(a,[['P1.1',0],['P4.2',0],['P3.0',1]]);
+  b.reset();
+  eq([a.cpu.readBit(0x91),a.cpu.readBit(0xc2),other.cpu.readBit(0x91)],[0,0,1]);
+  b.drive(a,1,false);
+  b.inputs(a,[]);
+  eq([a.cpu.readBit(0xb0),a.cpu.readBit(0x91)],[0,1]);
+});
+
 test('PCB：开关只影响引脚输入，读改写仍访问锁存器', () => {
   const board=new STC.Circuit();
   const a=board.add('U1','MOV A,P3\nANL P3,#0FFH\nSJMP $');

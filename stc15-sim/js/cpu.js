@@ -125,7 +125,9 @@
     if(latch) return this.sfr[addr];
     if(addr===0xb0 && this.peripheral?.keys.size) this.peripheral.scan();
     const extra=addr===0xb0?this.keyLow:addr===0xa0?this.rtcLow:0;
-    return this.sfr[addr] & ~(extra | (this.externalLow?.[addr] || 0));
+    // External digital sources affect pin reads only. A simultaneous low wins.
+    return (this.sfr[addr] | this.inputHigh?.[addr]) &
+      ~(extra | this.externalLow?.[addr] | this.inputLow?.[addr]);
   };
   CPU.prototype.writeDirect = function (addr, v) {
     addr &= 0xFF;
