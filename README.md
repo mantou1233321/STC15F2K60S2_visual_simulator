@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 91 unit + 160 browser](https://img.shields.io/badge/tests-91%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 98 unit + 160 browser](https://img.shields.io/badge/tests-98%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -14,6 +14,12 @@
 在浏览器里运行的 8051 / STC15F2K60S2 **指令级**汇编模拟器：写汇编 → 汇编 → **逐条执行**，
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
+
+## 直接运行 Keil 工程
+
+打开 PCB 首页，点击「运行 Keil 工程」，选择包含 .uvproj 或 .uvprojx 和全部源码的 ZIP。也可从调试器左栏选择「工程文件夹」。A51 工程自动构建并运行。C51 工程需要附带已编译的同名 HEX。
+
+[导入说明、开发板按键和兼容范围](stc15-sim/docs/keil.md)
 
 ## 界面预览
 
@@ -182,7 +188,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 91 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 98 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -193,10 +199,9 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 
 ## 已知限制
 
-- **外设限制**：板级 UART1 支持模式 1 轮询。独立模拟器中的定时器 / 串口 / ADC / PCA / 看门狗 / 中断响应 / EEPROM(IAP) 只显示寄存器数值，
-  不产生硬件动作；`RETI` 按 `RET` 处理。模拟器聚焦「指令集 + 存储器 + 寄存器」本身。
+- 支持 Timer0 模式 0～2 的内部计时及中断返回。板级 UART1 支持模式 1 轮询。尚未实现完整的中断优先级、其他定时器、ADC、PCA 和看门狗。
 - **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
-- REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。暂不支持宏、条件汇编及 C51 源码编译。
+- REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。支持常量条件汇编，暂不支持宏及 C51 源码编译。
 
 ## AI 声明
 
@@ -348,7 +353,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 91 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 98 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
@@ -360,11 +365,9 @@ Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnem
 
 ## Known limitations
 
-- **Standalone debugger peripheral limits**: timers, UART, ADC, PCA, watchdog, interrupt dispatch and EEPROM/IAP only show
-  register values; they produce no hardware behaviour, and `RETI` is treated as `RET`. The focus is
-  deliberately "instruction set + memory + registers".
+- Timer0 supports internal timing in modes 0–2 and interrupt dispatch at instruction boundaries. Nested interrupts, other timers and complete chip peripherals are unsupported.
 - **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
-- REG51.INC and REG52.INC use built-in symbols. Each MCU supports a separate multi-file A51 project with local includes, PUBLIC / EXTRN, relocatable segments and linked HEX export. Keil OBJ/LIB files, macros, conditional assembly and C51 compilation are unsupported.
+- REG51.INC and REG52.INC use built-in symbols. Each MCU supports a separate multi-file A51 project with local includes, PUBLIC / EXTRN, relocatable segments and linked HEX export. Keil ZIP and folder import supports A51 source builds with constant IF conditions. C51 and OBJ/LIB targets require prebuilt HEX output.
 
 ## AI disclosure
 

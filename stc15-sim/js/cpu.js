@@ -36,6 +36,9 @@
     this.pc = 0;
     this.cycles = 0;
     this.steps = 0;
+    this.timer0={reload:0,divider:0,busy:false,interrupts:0};
+    this.peripheral=null;
+    this.keyLow=this.rtcLow=0;
     this.writes = [];
     this.notes = [];
   };
@@ -106,6 +109,9 @@
     addr &= 0xFF; v &= 0xFF;
     var old = this.sfr[addr];
     this.sfr[addr] = v;
+    if(addr===0x8a) this.timer0.reload=(this.timer0.reload&0xff00)|v;
+    if(addr===0x8c) this.timer0.reload=(this.timer0.reload&255)|(v<<8);
+    if(this.peripheral && old!==v) this.peripheral.write(addr,old,v);
     this.writes.push({ space: 'sfr', addr: addr, from: old, to: v, same: old === v });
     if (addr === SFR_ACC) {
       var psw = this.sfr[SFR_PSW];
@@ -115,7 +121,11 @@
 
   CPU.prototype.readDirect = function (addr, latch) {
     addr &= 0xFF;
-    return addr < 0x80 ? this.iram[addr] : this.sfr[addr] & ~(!latch && this.externalLow ? this.externalLow[addr] : 0);
+    if(addr<0x80) return this.iram[addr];
+    if(latch) return this.sfr[addr];
+    if(addr===0xb0 && this.peripheral?.keys.size) this.peripheral.scan();
+    const extra=addr===0xb0?this.keyLow:addr===0xa0?this.rtcLow:0;
+    return this.sfr[addr] & ~(extra | (this.externalLow?.[addr] || 0));
   };
   CPU.prototype.writeDirect = function (addr, v) {
     addr &= 0xFF;
@@ -159,12 +169,34 @@
    * 执行一条指令。
    * @returns {null|object} 本步信息 {pc, opcode, bytes, mnemonic, text, cycles, writes, jumped, target}
    */
+  // STC15 timer mode 0 is a 16-bit auto-reload timer, not the classic 13-bit mode.
+  CPU.prototype.tickTimer0 = function (clocks) {
+    const s=this.sfr, t=this.timer0, mode=s[0x89]&3;
+    if (!(s[0x88]&16) || (s[0x89]&4) || mode===3) return;
+    if ((s[0x89]&8) && !this.readBit(0xb2)) return;
+    if (!(s[0x8e]&128)) {
+      t.divider+=clocks;
+      clocks=Math.floor(t.divider/12);
+      t.divider%=12;
+      if(!clocks) return;
+    }
+    const limit=mode===2?256:65536;
+    let count=(mode===2?0:s[0x8c]<<8)+s[0x8a]+clocks;
+    if(count>=limit){
+      s[0x88]|=32;
+      const reload=mode===0?t.reload:mode===2?s[0x8c]:0;
+      count=reload+(count-limit)%(limit-reload);
+    }
+    s[0x8a]=count&255;
+    if(mode!==2) s[0x8c]=count>>8;
+  };
   CPU.prototype.step = function () {
     this.writes = [];
     this.notes = [];
     var startPc = this.pc & 0xFFFF;
     var opcode = this.rom[startPc];
     var entry = OP.byOp[opcode];
+    if(this.sfr[0x88]&16) this.tickTimer0(entry?entry.cycles:1);
     if (!entry) {
       this.notes.push('操作码 ' + OP.hex(opcode) + ' 为保留/未定义操作码，模拟器按单字节 NOP 处理');
       this.pc = (startPc + 1) & 0xFFFF;
@@ -173,7 +205,7 @@
       return {
         pc: startPc, opcode: opcode, bytes: [opcode], mnemonic: '.DB',
         text: '.DB ' + OP.hex(opcode), cycles: 1, writes: [], jumped: false, target: null,
-        notes: this.notes.slice()
+        notes: this.notes
       };
     }
 
@@ -421,7 +453,7 @@
         var lo = this.readIndirect(this.getSP());
         this.setSP((this.getSP() - 1) & 0xFF);
         jumpTo(((hi << 8) | lo) & 0xFFFF);
-        if (m === 'RETI') this.notes.push('RETI：本模拟器不模拟中断控制器，按 RET 处理');
+        if (m === 'RETI') this.timer0.busy=false;
         break;
       }
       case 'JMP': jumpTo((this.getA() + this.getDPTR()) & 0xFFFF); break;
@@ -458,20 +490,32 @@
         break;
     }
 
+    if ((this.sfr[0xa8]&0x82)===0x82 && (this.sfr[0x88]&32) && !this.timer0.busy && m!=='RETI') {
+      this.timer0.busy=true;
+      this.timer0.interrupts++;
+      this.sfr[0x88]&=~32;
+      const resume=this.pc;
+      this.setSP(this.getSP()+1);
+      this.writeIndirect(this.getSP(),resume&255);
+      this.setSP(this.getSP()+1);
+      this.writeIndirect(this.getSP(),resume>>8);
+      jumpTo(11);
+      this.notes.push('Timer0 中断 → 000BH');
+    }
     var ret2 = {
       pc: startPc,
       opcode: opcode,
       bytes: bytes,
       mnemonic: entry.mnemonic,
-      text: OP.disasm(this.rom, startPc, {
+      text: this.fast ? entry.mnemonic : OP.disasm(this.rom, startPc, {
         directName: function (x) { return CHIP.directName(x); },
         bitName: function (x) { return CHIP.bitNameShort(x); }
       }).text,
       cycles: entry.cycles,
-      writes: this.writes.slice(),
+      writes: this.writes,
       jumped: jumped,
       target: branch,
-      notes: this.notes.slice()
+      notes: this.notes
     };
     this.cycles += entry.cycles;
     this.steps++;

@@ -2,6 +2,12 @@
 
 **中文**（本文件） | [English summary](#english-summary) | [仓库首页 / Repository README](../README.md)
 
+## 直接运行 Keil 工程
+
+打开 PCB 首页，点击「运行 Keil 工程」，选择包含 .uvproj 或 .uvprojx 和全部源码的 ZIP。也可从调试器左栏选择「工程文件夹」。A51 工程自动构建并运行。C51 工程需要附带已编译的同名 HEX。
+
+[导入说明、开发板按键和兼容范围](docs/keil.md)
+
 ## 界面预览
 
 工作台和程序调试器共用 VS Code 风格的深浅配色。首次打开跟随系统，点击右上角的太阳或月亮按钮切换主题。浏览器允许本地存储时会记住选择。
@@ -71,7 +77,7 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 91 unit checks + 160 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 98 unit checks + 160 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
 - **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
 
@@ -197,9 +203,7 @@ node serve.mjs 8099      # 或 npm start
 - **位寻址**：`20H~2FH`（位地址 `00H~7FH`）+ 13 个位可寻址 SFR（`80H~FFH` 中地址能被 8 整除者）。
 - **标志位**：`CY/AC/F0/RS1/RS0/OV/P` 按 8051 硬件规则更新（加减法进位/半进位/溢出、`DA A` 十进制调整、`MUL/DIV`、奇偶标志 P）。
 - **堆栈**：SP 复位 `07H`；`LCALL/ACALL` 先压返回地址低字节再压高字节，`RET/RETI` 反向弹出。
-- **独立模拟器未模拟**：定时器/串口/ADC/PCA/看门狗/EEPROM(IAP)/中断响应等**外设行为**。
-  这些 SFR 可以读、可以写、值会正常显示与变化，但不会产生硬件动作；`RETI` 按 `RET` 处理。
-  模拟器聚焦「**指令集 + 存储器 + 寄存器**」本身。
+- 支持 Timer0 模式 0～2 的内部计时及中断返回。板级 UART1 支持模式 1 轮询。尚未实现完整的中断优先级、其他定时器、ADC、PCA 和看门狗。
 - **时序**：按 [STC15F2K60S2 手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页的 STC-Y5 表逐操作码计时。当前指令旁的 T 表示系统时钟数。111 种指令各执行一次合计 283T。
   引脚模拟使用分频后的系统频率，时间（µs）＝累计时钟数 ÷ 频率（MHz）。MOVX 采用片内 XRAM 读写时序。
   `js/opcodes.js` 中 `cycles` 为 STC15 系统时钟数，`classicCycles` 保留传统 8051 机器周期，用于与 `research/8051-opcodes.json` 交叉核对。
@@ -298,7 +302,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 91 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 98 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -318,7 +322,7 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 91 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 98 项，失败 0 项
 ```
 
 ---
@@ -337,7 +341,7 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           91 项自动化测试
+│   ├── run-tests.mjs           98 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
 │   ├── ui-selftest.html        浏览器集成自测页（160 项）
 │   ├── ui-shot.html            截图辅助页
@@ -358,9 +362,9 @@ stc15-sim/
 
 ## 七、已知限制
 
-- 不模拟外设与中断（见上文口径），因此「定时器中断闪烁」这类程序只能看到寄存器数值变化。
+- Timer0 在指令边界响应中断，不模拟硬件中断入口延迟。
 - 按指令结束时刻更新引脚，未模拟指令内部的边沿偏移、动态分频和片外总线等待。
-- REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。暂不支持宏和条件汇编。
+- REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。支持常量条件汇编，暂不支持宏。
 - 断点仅提供「运行到光标行」这一种形式。
 
 ## 八、AI 声明 / AI Disclosure
@@ -375,7 +379,7 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 91 项单元测试 + 160 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 98 项单元测试 + 160 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。

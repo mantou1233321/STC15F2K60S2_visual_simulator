@@ -8,7 +8,7 @@
     {name:'board.inc',source:'; 接到 P1.0 的 LED\nLED_PIN BIT P1.0'}
   ];
   function create({updateGutter,build,notify,clear,edit}) {
-    let files=null, index=0, generation=0, singleName='main.a51';
+    let target, files=null, index=0, generation=0, singleName='main.a51';
     const positions=new Map();
     function modified() {
       $('asmStatus').textContent='工程已修改 · 待构建';
@@ -19,7 +19,7 @@
     function sync() { if (files) files[index].source=editor.value; }
     function snapshot() {
       sync();
-      return files ? {files:files.map(f=>({...f}))} : editor.value;
+      return files ? {...(target?{target}:{}),files:files.map(f=>({...f}))} : editor.value;
     }
     function select(i) {
       edit();
@@ -50,7 +50,8 @@
           const group=/\.inc$/i.test(f.name)?'include':'source';
           const item=document.createElement('button');
           item.className='tree-file';
-          item.textContent=item.title=f.name;
+          item.textContent=f.name;
+          item.title=f.excluded?f.name+' · 仅供包含，不独立编译':f.name;
           if (n===i) {
             item.setAttribute('aria-current','page');
             $(group+'Group').open=true;
@@ -73,6 +74,7 @@
     }
     function load(source,active=0,name='main.a51') {
       if (typeof source!=='string') STC.linker.validate(source);
+      target=source.target;
       generation++;
       positions.clear();
       edit();
@@ -81,7 +83,7 @@
         singleName=name;
         editor.value=source;
       } else {
-        files=source.files.map(({name,source})=>({name,source}));
+        files=source.files.map(({name,source,excluded})=>({name,source,...(excluded?{excluded:true}:{})}));
       }
       show(Number.isInteger(active) && files?.[active]?active:0);
     }
@@ -97,7 +99,7 @@
       editor.scrollTop=Math.max(0,(line-4)*21);
     }
     function replace(next,i=0) {
-      try { load({files:next},i); modified(); }
+      try { load({files:next,...(target && next!==demo?{target}:{})},i); modified(); }
       catch(e) { notify(e.message,'err'); }
     }
     $('projectMode').onclick=()=>{
@@ -123,7 +125,7 @@
       if (!name) return;
       const next=files.slice();
       const i=add?next.length:index;
-      next[i]={name,source:add?'':files[i].source};
+      next[i]={...next[i],name,source:add?'':files[i].source};
       replace(next,i);
     }
     $('moduleNew').onclick=()=>editName(true);
@@ -158,7 +160,7 @@
         for (const f of incoming) {
           const n=next.findIndex(x=>x.name.toUpperCase()===f.name.toUpperCase());
           if (n>=0 && !confirm('覆盖工程中的 '+f.name+'？')) return;
-          next[n<0?next.length:n]=f;
+          next[n<0?next.length:n]={...next[n],...f};
         }
         replace(next,next.findIndex(f=>f.name===incoming[0].name));
       } catch(e) { notify(e.message,'err'); }

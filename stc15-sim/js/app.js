@@ -908,6 +908,7 @@
   }
 
   function refreshAll() {
+    STC.drawTrainer(state.cpu);
     refreshRegs();
     refreshCurrent();
     updatePcRow();
@@ -934,13 +935,35 @@
     refreshAll();
   }
 
+  var nextDebugRefresh=0;
   function frame() {
     if (!state.running) return;
+    if(el.speed.value==='auto'){
+      const cpu=state.cpu, until=performance.now()+22;
+      cpu.fast=true;
+      try {
+        do {
+          for(let j=0;j<1024;j++){
+            const s=activeNode ? circuit.step(activeNode) : cpu.step();
+            if(!s){ pause(); return; }
+            if(!activeNode){ pins.step(cpu,s.writes); applyWrites(s); }
+            state.lastStep=s;
+          }
+        } while(performance.now()<until);
+      } finally { cpu.fast=false; }
+      // Updating thousands of listing rows for every animation frame starves the LCD.
+      if(performance.now()>=nextDebugRefresh){
+        refreshAll();
+        nextDebugRefresh=performance.now()+200;
+      } else STC.drawTrainer(cpu);
+      state.rafId=requestAnimationFrame(frame);
+      return;
+    }
     var n = parseInt(el.speed.value, 10) || 1;
     for (var i = 0; i < n; i++) {
       var s = doStep();
       if (!s) { pause(); return; }
-      if (state.cpu.steps > MAX_RUN_STEPS) {
+      if (state.cpu.steps-runStart > MAX_RUN_STEPS) {
         pause('已达到最大执行步数（' + MAX_RUN_STEPS + '），已暂停', 'warn');
         return;
       }
@@ -948,7 +971,7 @@
       if (state.pcHistory.length === 24) {
         var uniq = {};
         state.pcHistory.forEach(function (p) { uniq[p] = 1; });
-        if (Object.keys(uniq).length <= 2 && state.cpu.steps - pins.lastChange >= 24) {
+        if (!(state.cpu.sfr[0x88]&16) && Object.keys(uniq).length <= 2 && state.cpu.steps - pins.lastChange >= 24) {
           pause('检测到原地循环（PC 长时间不变），已暂停', 'warn');
           return;
         }
@@ -958,9 +981,11 @@
     state.rafId = requestAnimationFrame(frame);
   }
 
+  var runStart=0;
   function run() {
     if (!state.asm) { flashMsg('请先汇编并载入程序', 'warn'); return; }
     if (state.running) return;
+    runStart=state.cpu.steps;
     state.running = true;
     setRunStatus('运行中…', 'status-run');
     el.btnRun.textContent = '暂停';
@@ -982,6 +1007,7 @@
       circuit.resetChip(activeNode);
     } else {
       state.cpu.reset();
+      STC.trainer.attach(state.cpu,state.asm);
       pins.reset(state.cpu);
     }
     /* 真机复位后 PC = 0000H（不是“第一条指令的地址”）：若 0000H 没有代码，
@@ -1028,6 +1054,7 @@
     const ready=!!state.asm?.codeBytes;
     const running=runView && ready;
     if (!running && state.running) pause();
+    if (!running) STC.releasePad();
     $('editMode').setAttribute('aria-pressed',String(!running));
     $('runMode').setAttribute('aria-pressed',String(running));
     $('runMode').disabled=!ready;
@@ -1101,6 +1128,9 @@
     res.blanked = false;
     res.loadedSource=project.snapshot();
     state.asm = res;
+    if(!activeNode && res.hz) $('pinClock').value=res.hz/1e6;
+    $('targetName').textContent=(activeNode?.id||'Target 1')+' · '+(res.loadedSource?.target?.device||'STC15F2K60S2');
+    if(res.trainer) el.speed.value='auto';
     workspaceMode(true);
     state.lastErase = null;
     el.fUndo.classList.add('hidden');
@@ -1165,6 +1195,32 @@
 
   function bindKeilFiles() {
     const picker = $('keilFile');
+    $('keilZip').onclick=()=>$('keilArchive').click();
+    $('keilDir').onclick=()=>$('keilFolder').click();
+    $('keilArchive').onchange=$('keilFolder').onchange=async function(){
+      const files=Array.from(this.files);
+      this.value='';
+      if(!files.length) return;
+      pause();
+      const generation=project.generation, before=project.snapshot(), owner=activeNode;
+      try {
+        const incoming=await STC.readKeilProject(files);
+        if(owner!==activeNode || generation!==project.generation || $('debugger').hidden) return;
+        if(!STC.linker.same(before,project.snapshot())) throw Error('导入期间编辑区发生变化，请重新选择工程');
+        if(before!==DEFAULT_SOURCE && !confirm('载入 '+incoming.device+' 工程并开始仿真？当前源码会被替换，请先保存修改。')) return;
+        project.load(incoming.source,incoming.active,incoming.name);
+        const previous=state.asm;
+        assembleAndLoad();
+        if(state.asm===previous || !state.asm?.codeBytes) return;
+        if(!activeNode) $('pinClock').value=incoming.clock/1e6;
+        const device=incoming.device+' · '+(activeNode?12:incoming.clock/1e6)+' MHz';
+        $('targetName').textContent=(activeNode?.id||'Target')+' · '+incoming.device;
+        flashMsg(device+' · '+(incoming.name?'使用工程附带的 HEX':incoming.comparison||'源码构建完成'),
+          incoming.comparison?.includes('不同')?'warn':'ok');
+        el.speed.value='auto';
+        run();
+      } catch(e){flashMsg('Keil 导入失败 · '+e.message,'err');}
+    };
 
     let original = el.source.value;
     $('openKeil').onclick = () => picker.click();
@@ -1452,7 +1508,7 @@
   function bindNode(node, board) {
     pause();
     if (!standalone) {
-      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden,
+      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active, speed:el.speed.value, fileName: project.singleName, editing: !$('editView').hidden,
         initial: state.initial, lastWrite: state.lastWrite, lastStep: state.lastStep };
     }
     activeNode = node;
@@ -1468,7 +1524,8 @@
     el.fUndo.classList.toggle('hidden', !state.lastErase);
     state.pcHistory = [];
     state.cursorAddr = state.cpu.pc;
-    $('targetName').textContent=(node ? node.id : 'Target 1')+' · STC15F2K60S2';
+    $('targetName').textContent=(node ? node.id : 'Target 1')+' · '+(chosen.source?.target?.device||'STC15F2K60S2');
+    el.speed.value=chosen.speed|| (chosen.asm?.trainer?'auto':'5');
     project.load(chosen.source,chosen.activeFile,chosen.fileName);
     workspaceMode(!chosen.editing && (!node || STC.linker.same(node.source,node.loaded)));
     el.source.setSelectionRange(0, 0);
@@ -1489,6 +1546,7 @@
   }
   function leaveNode() {
     pause();
+    STC.releasePad();
     clearTimeout(eraseTimer);
     eraseTimer = 0;
     el.fErase.classList.remove('armed');
@@ -1498,7 +1556,7 @@
       standalone = { cpu: state.cpu, pins: pins };
       current = standalone;
     }
-    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden, lastStep: state.lastStep,
+    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, speed:el.speed.value, fileName: project.singleName, editing: !$('editView').hidden, lastStep: state.lastStep,
       lastWrite: state.lastWrite, initial: state.initial, lastErase: state.lastErase, clock: $('pinClock').value });
     if (STC.linker.same(current.source,current.loaded)) current.source=current.loaded;
     activeNode = circuit = null;

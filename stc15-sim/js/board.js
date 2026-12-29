@@ -499,6 +499,7 @@
       updateKeys();build();hint(label);
     };
     $('projectSave').onclick=save;
+    $('quickKeil').onclick=()=>{enter(null); $('keilZip').click();};
     $('projectOpen').onclick=()=>$('projectFile').click();
     $('projectFile').onchange=async e=>{
       const file=e.target.files[0];

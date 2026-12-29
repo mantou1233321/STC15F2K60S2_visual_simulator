@@ -1049,6 +1049,70 @@ test('链接：多芯片独立工程和文件名校验',()=>{
   ok(rejected);
 });
 
+test('Keil：排除独立编译的 A51 允许被包含，条件编译保留原始行号',()=>{
+  const r=STC.keil.compile({files:[
+    {name:'boot.a51',source:'ENABLE EQU 1\n$INCLUDE (src\\driver.a51)\nEND'},
+    {name:'driver.a51',excluded:true,source:'IF ENABLE\nIF 0\nBAD\nELSE\nMOV A,#7\nENDIF\nENDIF'}]});
+  ok(r.ok,JSON.stringify(r.errors)); eq(r.codeBytes,2);
+  eq([r.listing[0].file,r.listing[0].line],['driver.a51',5]);
+});
+test('Keil：条件未知、分支不闭合时拒绝载入',()=>{
+  for(const s of ['IF missing\nNOP\nENDIF','IF 1\nNOP','ELSE\nNOP']) ok(!link(s).ok);
+});
+test('Timer0：1T 自动重装、压栈、中断向量和 RETI',()=>{
+  const cpu=new STC.CPU();
+  cpu.rom.fill(0); cpu.rom[11]=0x32;
+  cpu.writeDirect(0x8e,128);cpu.writeDirect(0x8c,255);cpu.writeDirect(0x8a,240);
+  cpu.writeDirect(0xa8,130);cpu.writeDirect(0x88,16);
+  cpu.pc=0x100;
+  for(let i=0;i<16;i++) cpu.step();
+  eq([cpu.pc,cpu.timer0.interrupts,cpu.getSP(),cpu.sfr[0x8a]],[11,1,9,240]);
+  cpu.step(); eq([cpu.pc,cpu.timer0.busy,cpu.getSP()],[0x110,false,7]);
+});
+test('Timer0：12T 分频和模式 2 的 8 位重装',()=>{
+  const cpu=new STC.CPU();
+  cpu.writeDirect(0x8e,0);cpu.writeDirect(0x89,2);cpu.writeDirect(0x88,16);
+  cpu.writeDirect(0x8c,123);cpu.writeDirect(0x8a,255);
+  cpu.tickTimer0(11);eq(cpu.sfr[0x8a],255);
+  cpu.tickTimer0(1);eq([cpu.sfr[0x8a],cpu.sfr[0x88]],[123,48]);
+});
+test('开发板：矩阵按键响应行选，读锁存值不受影响',()=>{
+  const c=new STC.CPU(), d=c.peripheral=new STC.trainer.Trainer(c,11059200);
+  d.press('Enter',true);eq(c.readBit(0xb4),1);
+  c.writeBit(0xb5,0);eq(c.readBit(0xb4),0);eq(c.readBit(0xb4,true),1);
+  c.writeBit(0xb5,1);eq(c.readBit(0xb4),1);
+  d.press('Space',false);eq(c.readBit(0xb3),0);
+  c.cycles+=d.hz;eq(c.readBit(0xb3),1);
+});
+test('开发板：串行 LCD 下半屏地址和像素数据',()=>{
+  const c=new STC.CPU(), d=c.peripheral=new STC.trainer.Trainer(c,11059200);
+  function send(sync,data){
+    c.writeBit(0xc2,0);c.writeBit(0xc2,1);
+    for(const b of [sync,data&240,(data&15)<<4]) for(let i=7;i>=0;i--){
+      c.writeBit(0xb7,0); c.writeBit(0xc1,(b>>i)&1);c.writeBit(0xb7,1);
+    }
+  }
+  for(const v of [12,54,128,136]) send(248,v);
+  send(250,0xa5);eq(d.screen[512],0xa5);ok(d.display);
+});
+test('开发板：DS1302 单字节读写与模拟时钟',()=>{
+  const c=new STC.CPU(), d=c.peripheral=new STC.trainer.Trainer(c,11059200);
+  function reg(cmd,val){
+    c.writeBit(0xc4,0);c.writeBit(0xa1,0);c.writeBit(0xc4,1);
+    let r=0;
+    for(let i=0;i<16;i++){
+      c.writeBit(0xa2,i<8?(cmd>>i)&1:(cmd&1)||((val>>(i-8))&1));
+      c.writeBit(0xa1,0);
+      if(i>=8) r|=c.readBit(0xa2)<<(i-8);
+      c.writeBit(0xa1,1);
+    }
+    c.writeBit(0xc4,0);
+    return r;
+  }
+  reg(0xc0,92);eq(reg(0xc1),92);
+  reg(0x80,0x59);c.cycles+=d.hz;eq(reg(0x81),0);eq(reg(0x83),1);
+});
+
 /* ========================================================================== */
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed) {

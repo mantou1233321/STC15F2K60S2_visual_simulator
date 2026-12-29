@@ -84,6 +84,8 @@ END`;
     resetChip(c) {
       if (c.tx) this.abort(c);
       c.cpu.reset();
+      STC.trainer.attach(c.cpu,c.asm);
+      if (c.cpu.peripheral) c.cpu.peripheral.hz=12000000;
       c.cpu.externalLow = new Uint8Array(256);
       if (c.pressed) c.cpu.externalLow[P3] = 4;
       c.pins.reset(c.cpu);

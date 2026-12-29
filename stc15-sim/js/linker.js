@@ -19,7 +19,7 @@
       if (names.has(key)) throw Error('文件名重复 '+f.name);
       names.add(key);
     }
-    if (!files.some(f=>! /\.inc$/i.test(f.name))) throw Error('至少保留一个 A51 或 ASM 模块');
+    if (!files.some(f=>!f.excluded && ! /\.inc$/i.test(f.name))) throw Error('至少保留一个 A51 或 ASM 模块');
   }
 
   function link(project) {
@@ -30,20 +30,46 @@
     const failed=()=>({ok:false,errors,warnings,hints});
     const externalType=/^(CODE|DATA|IDATA|XDATA|BIT|NUMBER)\s*\(([^()]+)\)\s*(?:,\s*|$)/;
     for (const file of files.values()) {
-      if (/\.inc$/i.test(file.name)) continue;
+      if (file.excluded || /\.inc$/i.test(file.name)) continue;
       const m={file:file.name,lines:[],imports:new Map(),defs:new Map(),sections:new Map(),base:0};
       modules.push(m);
       const stack=new Set();
+      const constants=Object.create(null);
+      function condition(expr) {
+        return STC.assembler.evaluate(expr,{symbols:constants,addr:0,allowUnknown:false});
+      }
       let expanded=0;
       function expand(f) {
         stack.add(f);
+        const branches=[];
+        let active=true;
         for (const [i,raw] of f.source.split(/\r\n?|\n/).entries()) {
           if (++expanded>50000) throw Error('展开后模块过大，请检查 INCLUDE');
           const at={file:f.name,line:i+1};
           const o=STC.assembler.parseLine(raw,i+1);
+          if(o.op==='IF'){
+            const b={parent:active,taken:false};
+            branches.push(b);
+            try { b.taken=active && !!condition(o.operands[0]); }
+            catch(e){ fail(at,'IF 需要已定义常量 '+e.message); }
+            active=b.taken;
+            continue;
+          }
+          if(o.op==='ELSE' || o.op==='ENDIF'){
+            const b=branches[branches.length-1];
+            if(!b || (b.otherwise && o.op==='ELSE')) fail(at,'条件汇编不匹配 '+o.op);
+            else if(o.op==='ENDIF') active=branches.pop().parent;
+            else { b.otherwise=true; active=b.parent && !b.taken; }
+            continue;
+          }
+          if(!active) continue;
+          if(o.op==='EQU' || o.op==='SET'){
+            try { constants[o.label.toUpperCase()]={value:condition(o.operands[0])}; }
+            catch { /* Forward references remain for the assembler. */ }
+          }
           if (o.op==='INCLUDE' || o.op==='$INCLUDE') {
             const name=(o.operands[0]||'').replace(/^["']|["']$/g,'').toUpperCase();
-            const inc=files.get(name);
+            const inc=files.get(name.split(/[\\/]/).pop());
             if (inc) {
               if (stack.has(inc)) fail(at,'循环包含 '+name);
               else if (expand(inc)) break;
@@ -89,6 +115,7 @@
             } while(rest);
           }
         }
+        if(branches.length) fail({file:f.name,line:1},'IF 缺少 ENDIF');
         stack.delete(f);
         return false;
       }
@@ -211,6 +238,11 @@
     out.entry=out.listing.find(x=>x.kind==='instr')?.addr??0;
     if (!out.codeBytes) fail({file:modules[0].file,line:1},'工程没有可链接的代码');
     if (out.entry) hints.push({file:modules[0].file,line:1,msg:'复位从 0000H 开始，请检查入口跳转'});
+    const symbols=new Map(out.symbols.map(s=>[s.name.toUpperCase(),s.value]));
+    out.trainer=symbols.get('PIN_LCD_CS')===0xc2 && symbols.get('PIN_LCD_SID')===0xc1 &&
+      symbols.get('PIN_LCD_SCLK')===0xb7;
+    const clock=project.target?.clock;
+    out.hz=Number.isFinite(clock) && clock>=1000 && clock<=100000000?clock:12000000;
     out.ok=!errors.length;
     out.map=['段地址    长度   类型   模块 / 段',...regions.map(r=>
       hex(r.base)+'  '+hex(r.size)+'  '+types[r.space]+'  '+r.at.file+' / '+r.name),

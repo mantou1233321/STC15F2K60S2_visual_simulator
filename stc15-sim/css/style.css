@@ -553,3 +553,13 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
   #fileTree { max-height:240px; flex:auto; min-height:0; }
   .workspace-head { padding:4px; }
 }
+
+.import-row {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+#trainer {border-bottom:1px solid var(--line)}
+#lcd {display:block;width:calc(100% - 24px);margin:12px auto 6px;image-rendering:pixelated;border:5px solid #394139;border-radius:4px;background:#c6da8b}
+#trainerInfo,#trainerClock {font:12px var(--mono);color:var(--muted);text-align:center}
+#pad {display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 12px 12px}
+#pad button {touch-action:none;user-select:none;padding:5px}
+#pad .held {background:var(--primary);color:white}
+#pad button:last-child {grid-column:1/-1}
+.panel-regs:has(#trainer:not([hidden])) {max-height:max(620px,76vh);overflow:auto}
