@@ -15,7 +15,7 @@
   const rewirable=p=>p.type==='key'||rail(p)||p.type==='lcd'||isBus(p);
   let connecting=null;
   const node = p => p.type === 'chip' ? p : p.owner;
-  let model, parts, selected, pending, running = false, raf, drag;
+  let model, parts, selected, pending, running = false, drag;
   let scroll = 0, traceLast, busTrace;
   function setTrace(mode) {
     $('traceMode').value=mode;
@@ -72,7 +72,7 @@
     selected=oled;
 
     pending=null;
-    $('boardSpeed').value='2400';
+    STC.playback.preset('100000');
     build();
     hint('点击运行，切换 IO1 的输入位，观察 OLED 底部与 D1 同步更新');
   }
@@ -162,7 +162,7 @@
     if(!model.chips.some(c=>c.asm?.codeBytes)) return hint('请先点击芯片，载入 A51、HEX 或 Keil 工程');
     running=true;
     runState();
-    frame();
+    player.start();
   }
   function prepareBoard(incoming, preset=false) {
     const hz=incoming.clock;
@@ -183,7 +183,7 @@
     if(withPanel) parts.push({type:'lcd',id:'LCD1',owner:c,x:810,y:170},
       {type:'pad',id:'KP1',owner:c,x:810,y:430});
     selected=c; pending=null;
-    $('boardSpeed').value='auto';
+    STC.playback.preset('auto');
     build();
     hint(preset?'点击 U1 载入程序 · LCD 与矩阵按键已接线':
       [incoming.device,incoming.name?'已载入 HEX':incoming.comparison,withPanel?'回车开始 · 方向键移动 · 空格动作 · Esc 返回':'点击 U1 查看程序'].filter(Boolean).join(' · '));
@@ -242,12 +242,12 @@ SAMPLE: MOV C,P3.5
       {type:'key',id:'K2',x:740,y:490,owner:a,pin:'P3.3',supply:'GND1'},
       {type:'gnd',id:'GND1',x:890,y:490,owner:a}];
     selected=parts[2];pending=null;
-    $('boardSpeed').value='600';
+    STC.playback.preset('30000');
     build();start();
     hint('点击 K1 给 P3.5 输入高电平，D0 亮 · 点击 K2 给 P3.3 输入低电平，D1 灭');
   }
   function demo() {
-    $('boardSpeed').value='600';
+    STC.playback.preset('30000');
     model = new STC.Circuit();
     const a = model.add('U1', STC.boardPrograms.sender);
     const b = model.add('U2');
@@ -510,21 +510,34 @@ SAMPLE: MOV C,P3.5
   }
   function stop() {
     running=false;
-    cancelAnimationFrame(raf);
+    player.stop();
     runState();
   }
-  function frame() {
-    if (!running) return;
-    if($('boardSpeed').value==='auto'){
-      const until=performance.now()+20;
-      for(const c of model.chips) c.cpu.fast=true;
-      try {
-        do { model.advance(4096); } while(performance.now()<until);
-      } finally { for(const c of model.chips) c.cpu.fast=false; }
-    } else model.advance(Math.round(Number($('boardSpeed').value)*model.hz/12000000));
-    refresh();
-    raf=requestAnimationFrame(frame);
-  }
+  // A board owns one clock even while the debugger is visible.
+  let debugChip=null, reference=null;
+  const player=new STC.playback.Player((count,deadline)=>{
+    if(!model.chips.includes(reference)||!Number.isFinite(reference.next))
+      reference=model.chips.find(c=>Number.isFinite(c.next));
+    if(!reference) return stop();
+    const fast=count>100;
+    if(fast) for(const c of model.chips) c.cpu.fast=true;
+    try {
+      if(count===Infinity){
+        do { model.advance(4096); } while(performance.now()<deadline);
+      }else{
+        for(let i=0;i<count;i++){
+          model.step(reference);
+          if((i&255)===255 && performance.now()>=deadline) break;
+        }
+      }
+    }finally{
+      if(fast) for(const c of model.chips) c.cpu.fast=false;
+    }
+  },()=>{
+    if(debugChip) STC.ui.refreshNode();
+    else if(!$('board').hidden) refresh();
+  },0);
+  const transport={start,stop,get running(){return running;}};
   const conflicts=[];
   function updateKeys() {
     conflicts.length=0;
@@ -541,29 +554,26 @@ SAMPLE: MOV C,P3.5
       model.inputs(c,drivers);
     }
   }
-  let resumeBoard=false, debugChip=null;
   function enter(c) {
-    resumeBoard=running && !!c;
     debugChip=c;
-    stop();
+    player.renderDelay=c?100:0;
+    if(c && Number.isFinite(c.next)) reference=c;
     releaseKeys();
     scroll=window.scrollY;
     $('board').hidden=true;
     $('debugger').hidden=false;
     $('debugLabel').textContent = c ? c.id+' · 板级联调' : '独立模式';
-    STC.ui.bindNode(c, c ? model : null);
+    STC.ui.bindNode(c, c ? model : null, c ? transport : null);
     window.scrollTo(0,0);
   }
   function back() {
-    resumeBoard=resumeBoard || (debugChip && STC.ui.state.running);
     STC.ui.leaveNode();
     $('debugger').hidden=true;
     $('board').hidden=false;
     build();
     window.scrollTo(0,scroll);
-    if(resumeBoard && debugChip?.asm?.codeBytes) start();
-    resumeBoard=false;
     debugChip=null;
+    player.renderDelay=0;
   }
   function activate(p) {
     select(p);
@@ -855,7 +865,7 @@ SAMPLE: MOV C,P3.5
     hint(type==='chip'?id+' 已载入回传程序，点击芯片可修改':id+' 已连接至 '+p.owner.id+'，可在属性中改接');
   }
   function save() {
-    const project={version:1,layout:'schematic',hz:model.hz,speed:$('boardSpeed').value,parts:parts.map(p=>({pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
+    const project={version:1,layout:'schematic',hz:model.hz,speed:STC.playback.speed,parts:parts.map(p=>({pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
       source:p.source,deviceName:p.type==='chip'?deviceName(p):undefined,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,pin:p.pin,supply:p.supply,bias:p.bias,down:p.down,addr:p.addr,
       scl:p.bus?.scl,sda:p.bus?.sda,inputs:p.device?.inputs,memory:p.device?.memory && Array.from(p.device.memory)})),
       links:model.links.map(l=>[l.from.id,l.to.id])};
@@ -933,12 +943,13 @@ SAMPLE: MOV C,P3.5
       if(missing) throw Error(p.owner.pkg+' 未引出 '+missing[0]+'，无法连接 '+p.id);
     }
     for(const [a,b] of data.links) next.connect(ids.get(a),ids.get(b));
-    $('boardSpeed').value=['120','600','2400','12000','auto'].includes(data.speed)?data.speed:'600';
+    STC.playback.set(data.speed);
     stop();model=next;parts=[...ids.values()];selected=model.chips[0];pending=null;
 
     build();hint('已打开工程 · 从复位开始');
   }
   function init() {
+    STC.playback.bind($('boardSpeed'),$('speed'));
     if (location.hash==='#oled') screenDemo();
     else demo();
     bind();

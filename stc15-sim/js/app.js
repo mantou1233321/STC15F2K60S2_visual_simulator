@@ -44,11 +44,9 @@
     gutterCount: -1,
     gutterLine: -1,
     running: false,
-    rafId: null,
     cursorAddr: null,
     stopFlag: false,
     lastStep: null,
-    pcHistory: [],
     initial: { iram: null, xram: null, sfr: null },
     lastWrite: { iram: Object.create(null), xram: Object.create(null), sfr: Object.create(null) },
     grids: {},
@@ -71,7 +69,7 @@
     asmStatus: $('asmStatus'), runStatus: $('runStatus'), codeInfo: $('codeInfo'),
     btnStep: $('btnStep'), btnRun: $('btnRun'), btnReset: $('btnReset'), btnToCursor: $('btnToCursor'),
     btnToEntry: $('btnToEntry'),
-    speed: $('speed'), curAddr: $('curAddr'), curBytes: $('curBytes'), curText: $('curText'),
+    curAddr: $('curAddr'), curBytes: $('curBytes'), curText: $('curText'),
     curEffect: $('curEffect'), listing: $('listing'), codemap: $('codemap'), codemapTip: $('codemapTip'),
     rPC: $('rPC'), rSP: $('rSP'), rSPnote: $('rSPnote'), rDPTR: $('rDPTR'), rDPTRnote: $('rDPTRnote'),
     rDPHL: $('rDPHL'), rACC: $('rACC'), rACCBin: $('rACCBin'), rB: $('rB'), rPSW: $('rPSW'),
@@ -885,9 +883,9 @@
   }
 
   /* ============================ 执行控制 ============================ */
-  function applyWrites(step) {
+  function applyWrites(step,target=state) {
     step.writes.forEach(function (w) {
-      state.lastWrite[w.space][w.addr] = { from: w.from, to: w.to, step: state.cpu.steps, same: w.same };
+      target.lastWrite[w.space][w.addr] = { from: w.from, to: w.to, step: target.cpu.steps, same: w.same };
     });
   }
 
@@ -902,8 +900,6 @@
     pins.step(state.cpu, s.writes);
     applyWrites(s);
     state.lastStep = s;
-    state.pcHistory.push(s.pc);
-    if (state.pcHistory.length > 24) state.pcHistory.shift();
     return s;
   }
 
@@ -934,69 +930,47 @@
     refreshAll();
   }
 
-  var nextDebugRefresh=0;
-  function frame() {
-    if (!state.running) return;
-    if(el.speed.value==='auto'){
-      const cpu=state.cpu, until=performance.now()+22;
-      cpu.fast=true;
-      try {
-        do {
-          for(let j=0;j<1024;j++){
-            const s=activeNode ? circuit.step(activeNode) : cpu.step();
-            if(!s){ pause(); return; }
-            if(!activeNode){ pins.step(cpu,s.writes); applyWrites(s); }
-            state.lastStep=s;
-          }
-        } while(performance.now()<until);
-      } finally { cpu.fast=false; }
-      // Limit large listing refreshes while the CPU runs at full speed.
-      if(performance.now()>=nextDebugRefresh){
-        refreshAll();
-        nextDebugRefresh=performance.now()+200;
+  // The standalone CPU has its own clock. A board chip always uses the board clock.
+  let transport=null, soloSession=null;
+  const soloPlayer=new STC.playback.Player((count,deadline)=>{
+    const target=soloSession, cpu=target.cpu;
+    cpu.fast=count>100;
+    try {
+      for(let i=0;i<count;i++){
+        const step=cpu.step();
+        target.pins.step(cpu,step.writes);
+        applyWrites(step,target);
+        target.lastStep=step;
+        if((i&255)===255 && performance.now()>=deadline) break;
       }
-      state.rafId=requestAnimationFrame(frame);
-      return;
-    }
-    var n = parseInt(el.speed.value, 10) || 1;
-    for (var i = 0; i < n; i++) {
-      var s = doStep();
-      if (!s) { pause(); return; }
-      if (state.cpu.steps-runStart > MAX_RUN_STEPS) {
-        pause('已达到最大执行步数（' + MAX_RUN_STEPS + '），已暂停', 'warn');
-        return;
-      }
-      // 跳过仍有 GPIO 变化的短循环。死循环检测：连续 24 步 PC 只有 1~2 个不同值（如 SJMP $）
-      if (state.pcHistory.length === 24) {
-        var uniq = {};
-        state.pcHistory.forEach(function (p) { uniq[p] = 1; });
-        if (!(state.cpu.sfr[0x88]&16) && Object.keys(uniq).length <= 2 && state.cpu.steps - pins.lastChange >= 24) {
-          pause('检测到原地循环（PC 长时间不变），已暂停', 'warn');
-          return;
-        }
-      }
-    }
-    refreshAll();
-    state.rafId = requestAnimationFrame(frame);
-  }
+    } finally { cpu.fast=false; }
+  },()=>{
+    if(!transport && !$('debugger').hidden) refreshNode();
+  });
 
-  var runStart=0;
+  function showRunning(value){
+    state.running=value;
+    el.btnRun.textContent=value?'暂停':'连续运行';
+    setRunStatus(value?'运行中…':'已暂停',value?'status-run':'status-idle');
+  }
+  function refreshNode(){
+    const current=activeNode||soloSession;
+    if(current && current.cpu===state.cpu) state.lastStep=current.lastStep;
+    showRunning((transport||soloPlayer).running);
+    refreshAll();
+  }
   function run() {
-    if (!state.asm) { flashMsg('请先汇编并载入程序', 'warn'); return; }
+    if (!state.asm?.codeBytes) { flashMsg('请先汇编并载入程序', 'warn'); return; }
     if (state.running) return;
-    runStart=state.cpu.steps;
-    state.running = true;
-    setRunStatus('运行中…', 'status-run');
-    el.btnRun.textContent = '暂停';
-    state.rafId = requestAnimationFrame(frame);
+    if(!transport) soloSession={cpu:state.cpu,pins,lastWrite:state.lastWrite,lastStep:state.lastStep};
+    (transport||soloPlayer).start();
+    showRunning((transport||soloPlayer).running);
   }
-
   function pause(msg, kind) {
-    state.running = false;
-    if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
-    el.btnRun.textContent = '连续运行';
-    setRunStatus('已暂停', 'status-idle');
-    refreshAll();
+    if(state.running){
+      (transport||soloPlayer).stop();
+      refreshNode();
+    }else showRunning(false);
     if (msg) flashMsg(msg, kind || 'warn');
   }
 
@@ -1013,7 +987,6 @@
     if (state.asm) state.cpu.loadRom(state.asm.rom, 0);
     else state.cpu.loadRom(new Uint8Array(65536).fill(255), 0);
     state.lastStep = null;
-    state.pcHistory = [];
     state.stopFlag = false;
     snapshotInitial();
     if (activeNode) {
@@ -1051,7 +1024,7 @@
   function workspaceMode(runView) {
     const ready=!!state.asm?.codeBytes;
     const running=runView && ready;
-    if (!running && state.running) pause();
+    if (!ready && state.running) pause();
     $('editMode').setAttribute('aria-pressed',String(!running));
     $('runMode').setAttribute('aria-pressed',String(running));
     $('runMode').disabled=!ready;
@@ -1213,7 +1186,7 @@
         $('targetName').textContent=(activeNode?.id||'Target')+' · '+incoming.device;
         flashMsg(device+' · '+(incoming.name?'使用工程附带的 HEX':incoming.comparison||'源码构建完成'),
           incoming.comparison?.includes('不同')?'warn':'ok');
-        el.speed.value='auto';
+        STC.playback.preset('auto');
         run();
       } catch(e){flashMsg('Keil 导入失败 · '+e.message,'err');}
     };
@@ -1300,7 +1273,6 @@
       state.cpu.pc = state.asm.entry & 0xFFFF;
       if (activeNode) circuit.schedule(activeNode);
       state.lastStep = null;
-      state.pcHistory = [];
       refreshAll();
       flashMsg('PC 已跳到程序入口 ' + hexH(state.asm.entry, 4) +
         (state.asm.entry !== 0 ? '（跳过了 0000H~' + hexH(state.asm.entry - 1, 4) + ' 的空片区）' : ''), 'ok');
@@ -1501,10 +1473,10 @@
 
   // The debugger binds to the same CPU and memory objects as the board scheduler.
   var activeNode = null, circuit = null, standalone, eraseTimer = 0;
-  function bindNode(node, board) {
-    pause();
+  function bindNode(node, board, control) {
+    transport=control;
     if (!standalone) {
-      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active, speed:el.speed.value, fileName: project.singleName, editing: !$('editView').hidden,
+      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden,
         initial: state.initial, lastWrite: state.lastWrite, lastStep: state.lastStep };
     }
     activeNode = node;
@@ -1518,12 +1490,12 @@
     state.lastStep = chosen.lastStep;
     state.lastErase = chosen.lastErase;
     el.fUndo.classList.toggle('hidden', !state.lastErase);
-    state.pcHistory = [];
     state.cursorAddr = state.cpu.pc;
     $('targetName').textContent=(node ? node.id : 'Target 1')+' · '+(chosen.source?.target?.device||'STC15F2K60S2');
-    el.speed.value=chosen.speed||'5';
+    if(!node && soloPlayer.running) state.lastStep=soloSession.lastStep;
     project.load(chosen.source,chosen.activeFile,chosen.fileName);
-    workspaceMode(!chosen.editing && (!node || STC.linker.same(node.source,node.loaded)));
+    workspaceMode((transport||soloPlayer).running || (!chosen.editing && (!node || STC.linker.same(node.source,node.loaded))));
+    showRunning((transport||soloPlayer).running);
     el.source.setSelectionRange(0, 0);
     el.source.scrollTop = 0;
     updateGutter();
@@ -1541,7 +1513,9 @@
     if (node && !STC.linker.same(node.source,node.loaded)) flashMsg('编辑区与当前固件不同，请汇编并载入后再运行新程序。', 'warn');
   }
   function leaveNode() {
-    pause();
+    // Detach only the view. Neither scheduler is restarted on navigation.
+    if(state.running) state.lastStep=(activeNode||soloSession).lastStep;
+    state.running=false;
     clearTimeout(eraseTimer);
     eraseTimer = 0;
     el.fErase.classList.remove('armed');
@@ -1551,10 +1525,10 @@
       standalone = { cpu: state.cpu, pins: pins };
       current = standalone;
     }
-    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, speed:el.speed.value, fileName: project.singleName, editing: !$('editView').hidden, lastStep: state.lastStep,
+    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden, lastStep: state.lastStep,
       lastWrite: state.lastWrite, initial: state.initial, lastErase: state.lastErase, clock: $('pinClock').value });
     if (STC.linker.same(current.source,current.loaded)) current.source=current.loaded;
-    activeNode = circuit = null;
+    activeNode = circuit = transport = null;
   }
 
   /* 供自动化自测调用（不影响正常使用） */
@@ -1563,7 +1537,7 @@
     toggleFullscreen: function () { toggleFullscreen(); },
     updateFullBtn: function () { updateFullBtn(); },
     setRadix: function (r) { setRadix(r, false); },
-    bindNode: bindNode, leaveNode: leaveNode,
+    bindNode, leaveNode, refreshNode,
     sourceSnapshot: () => project.snapshot(),
     state: state
   };

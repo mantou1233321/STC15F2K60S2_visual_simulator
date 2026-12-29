@@ -52,7 +52,7 @@ def check(page, url):
     expect(page.locator('#msgBox')).to_contain_text('导入失败')
     assert page.evaluate('STC.ui.state.asm.codeBytes') == 4
     page.click('#backBoard')
-    expect(page.locator('#boardState')).to_have_text('运行中')
+    expect(page.locator('#boardState')).to_have_text('已暂停')
     page.select_option('#boardProfile','lcd')
     page.set_input_files('#boardArchive',fixture())
     expect(page.locator('#part-LCD1')).to_be_visible()

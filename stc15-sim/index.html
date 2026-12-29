@@ -30,7 +30,7 @@
     <button id="boardRun" class="pcb-primary">▶　运行</button>
     <button id="boardStep" title="推进所有芯片到下一个指令或串口事件">▷|　单步</button>
     <button id="boardReset">↺　复位</button>
-    <select id="boardSpeed" aria-label="仿真步长"><option value="120">10 µs / 帧</option><option value="600" selected>50 µs / 帧</option><option value="2400">200 µs / 帧</option><option value="12000">1 ms / 帧</option><option value="auto">全速 · 自适应</option></select>
+    <select id="boardSpeed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
     <button id="logicDemo">电平输入</button>
@@ -186,14 +186,7 @@
       <button id="btnToEntry" class="btn" title="把 PC 设到程序第一条指令（跳过 0000H 起的空片区域）">跳到入口</button>
       <button id="btnReset" class="btn btn-ghost" title="F9">复位</button>
       <label class="speed">速度
-        <select id="speed">
-          <option value="1">逐条（1 条/帧）</option>
-          <option value="5" selected>慢（5 条/帧）</option>
-          <option value="50">中（50 条/帧）</option>
-          <option value="500">快（500 条/帧）</option>
-          <option value="5000">极快（5000 条/帧）</option>
-          <option value="auto">全速 · 自适应</option>
-        </select>
+        <select id="speed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
       </label>
     </div>
 
@@ -426,6 +419,7 @@
 <script src="js/oled-demo.js"></script>
 <script src="js/project.js"></script>
 <script src="js/trainer-view.js"></script>
+<script src="js/playback.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
 <script src="js/schematic.js"></script>
