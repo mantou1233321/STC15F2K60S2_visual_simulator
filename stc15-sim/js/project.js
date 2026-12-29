@@ -7,10 +7,10 @@
     {name:'led.a51',source:'NAME LED\n$INCLUDE (board.inc)\nPUBLIC TOGGLE_LED\nDRIVER SEGMENT CODE\nRSEG DRIVER\nTOGGLE_LED:\n    CPL LED_PIN\n    RET\nEND'},
     {name:'board.inc',source:'; 接到 P1.0 的 LED\nLED_PIN BIT P1.0'}
   ];
-  function create({updateGutter,build,notify,clear}) {
-    let files=null, index=0, generation=0;
+  function create({updateGutter,build,notify,clear,edit}) {
+    let files=null, index=0, generation=0, singleName='main.a51';
+    const positions=new Map();
     function modified() {
-      if (!files) return;
       $('asmStatus').textContent='工程已修改 · 待构建';
       $('asmStatus').className='status status-run';
       $('msgBox').querySelector('pre')?.remove();
@@ -21,49 +21,75 @@
       sync();
       return files ? {files:files.map(f=>({...f}))} : editor.value;
     }
+    function select(i) {
+      edit();
+      if (!files || i===index) { editor.focus(); return; }
+      sync();
+      positions.set(index,[editor.selectionStart,editor.selectionEnd,editor.scrollTop,editor.scrollLeft]);
+      show(i);
+      $('fileTree').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+      editor.focus();
+    }
+    $('singleFile').onclick=()=>select(0);
     function show(i) {
       index=i;
       const multi=!!files;
-      $('moduleTools').hidden=$('moduleTabs').hidden=!multi;
-      $('openKeil').hidden=multi;
+      for (const id of ['moduleTools','moduleMap','moduleDemo','moduleSave']) $(id).hidden=!multi;
+      $('singleFile').hidden=$('openKeil').hidden=multi;
+      $('singleFile').textContent=singleName;
       $('saveA51').textContent=multi?'保存当前文件':'保存 A51';
       $('saveHex').title=multi?'构建全部模块并导出一个 HEX':'从编辑区重新生成 Intel HEX';
-      $('editorTitle').textContent=multi?'源码工程':'汇编源程序';
+      $('editorTitle').textContent=files?.[i].name || singleName;
       $('btnAsm').textContent=multi?'构建并载入':'汇编并载入';
       $('projectMode').textContent=multi?'转单文件':'多文件工程';
-      $('moduleTabs').replaceChildren();
+      $('sourceFiles').replaceChildren();
+      $('includeFiles').replaceChildren();
+      $('targetTree').open=true;
       if (multi) {
         files.forEach((f,n)=>{
-          const tab=document.createElement('button');
-          tab.textContent=f.name;
-          if (n===i) tab.setAttribute('aria-current','page');
-          tab.onclick=()=>{ sync(); show(n); };
-          $('moduleTabs').append(tab);
+          const group=/\.inc$/i.test(f.name)?'include':'source';
+          const item=document.createElement('button');
+          item.className='tree-file';
+          item.textContent=item.title=f.name;
+          if (n===i) {
+            item.setAttribute('aria-current','page');
+            $(group+'Group').open=true;
+          }
+          item.onclick=()=>select(n);
+          $(group+'Files').append(item);
         });
-        const tab=$('moduleTabs').children[i];
-        $('moduleTabs').scrollLeft=Math.max(0,tab.offsetLeft-$('moduleTabs').offsetLeft-40);
         editor.value=files[i].source;
-      }
-      editor.setSelectionRange(0,0);
-      editor.scrollTop=0;
+      } else $('sourceGroup').open=true;
+      if (multi) $('singleFile').removeAttribute('aria-current');
+      else $('singleFile').setAttribute('aria-current','page');
+      $('sourceCount').textContent=multi?$('sourceFiles').childElementCount:1;
+      $('includeCount').textContent=$('includeFiles').childElementCount;
+      $('includeGroup').hidden=!$('includeFiles').childElementCount;
+      const [start,end,top,left]=positions.get(i)||[0,0,0,0];
+      editor.setSelectionRange(start,end);
+      editor.scrollTop=top;
+      editor.scrollLeft=left;
       updateGutter();
     }
-    function load(source,active=0) {
+    function load(source,active=0,name='main.a51') {
+      if (typeof source!=='string') STC.linker.validate(source);
       generation++;
+      positions.clear();
+      edit();
       if (typeof source==='string') {
         files=null;
+        singleName=name;
         editor.value=source;
       } else {
-        STC.linker.validate(source);
         files=source.files.map(({name,source})=>({name,source}));
       }
       show(Number.isInteger(active) && files?.[active]?active:0);
     }
     function locate(file,line) {
-      if (!files) return;
-      const i=files.findIndex(f=>f.name===file);
+      if (!!files!==!!file) return;
+      const i=files?files.findIndex(f=>f.name===file):0;
       if (i<0) return;
-      sync(); show(i);
+      select(i);
       const lines=editor.value.split('\n');
       const start=lines.slice(0,line-1).reduce((n,s)=>n+s.length+1,0);
       editor.focus();
@@ -78,10 +104,11 @@
       if (files) {
         if (/\.inc$/i.test(files[index].name)) return notify('请先选择要保留的 A51 或 ASM 文件。','warn');
         if (files.length>1 && !confirm('仅保留当前文件，其他文件将退出工程。请先保存工程。继续吗？')) return;
-        load(editor.value);
+        load(editor.value,0,files[index].name);
+        modified();
       } else {
         if (/^\s*:/.test(editor.value)) return notify('HEX 没有源码，请先打开 A51 文件。','warn');
-        replace([{name:'main.a51',source:editor.value}]);
+        replace([{name:/\.(a51|asm)$/i.test(singleName)?singleName:'main.a51',source:editor.value}]);
       }
       clear();
     };
@@ -151,7 +178,7 @@
         $('msgBox').append(pre);
       } catch(e) { notify(e.message,'err'); }
     };
-    return {snapshot,load,locate,get active(){return index;},get name(){return files?.[index].name;},get generation(){return generation;}};
+    return {snapshot,load,locate,get singleName(){return singleName;},get active(){return index;},get name(){return files?.[index].name;},get generation(){return generation;}};
   }
   STC.createProjectEditor=create;
 })(STC);

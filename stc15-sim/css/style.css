@@ -114,14 +114,10 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 
 /* ------------------------------ 布局 ------------------------------ */
 .layout {
-  display: grid; grid-template-columns: minmax(300px, 26%) minmax(420px, 1fr) minmax(280px, 24%);
+  display: grid; grid-template-columns: minmax(225px, 18%) minmax(430px, 1fr) minmax(260px, 22%);
   gap: 12px; padding: 12px 12px 0;
-  /* 三栏等高对齐：中间「程序存储器」栏内容最高（含代码清单上限），
-     左右两栏随之拉伸；编辑器里的文本域是弹性子项，会吃掉多余高度，不会留下空白 */
   align-items: stretch;
 }
-/* 编辑器高度上限略小于代码栏，保证中间栏始终是最高的那一栏 */
-.layout { --ed-max-h: 32vh; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
 .panel-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -151,7 +147,7 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 /* 行号栏 + 文本域：同字号、同行高（21px），行号与文本必须严格对齐 */
 .editor-wrap {
   --sb-track: var(--panel);
-  flex: 1; display: flex; min-height: 240px; max-height: var(--ed-max-h, 40vh);
+  flex: 1 1 0; display: flex; min-height: 320px;
   overflow: hidden; background: var(--panel);
 }
 .gutter {
@@ -405,9 +401,6 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 .pin-scope svg { width: 100%; display: block; fill: var(--muted); }
 .pin-axis { display: flex; justify-content: space-between; padding: 0 3%; }
 @media (max-width: 1080px) { .pin-layout { grid-template-columns: 1fr; } }
-.keil-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); }
-.keil-files .btn { font-size: 12px; padding: 4px 7px; }
-
 /* 实片工具 */
 .hw-layout { display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap:14px; }
 .hw-layout section { padding:14px; border:1px solid var(--line); border-radius:8px; background:var(--bg2); min-width:0; }
@@ -513,16 +506,50 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 @media (max-width: 1360px) { .brand .sub { display:none; } }
 @media (max-width: 970px) { .topbar { flex-wrap:wrap; gap:8px; } }
 
-/* 每颗芯片的源码工程 */
-#moduleTools[hidden], #moduleTabs[hidden] { display:none; }
-#moduleTabs { display:flex; overflow-x:auto; background:var(--bg2); border-bottom:1px solid var(--line); }
-#moduleTabs button {
-  font:12px var(--mono); color:var(--muted); background:transparent; cursor:pointer;
-  white-space:nowrap; padding:7px 10px; border:0; border-right:1px solid var(--line);
-  border-top:2px solid transparent;
-}
-#moduleTabs button[aria-current] { color:var(--text); background:var(--panel); border-top-color:var(--accent); }
-#moduleTabs button:hover { color:var(--accent); }
 .msg[data-file] { cursor:pointer; }
 .msg[data-file] .ln { white-space:normal; overflow-wrap:anywhere; min-width:76px; max-width:42%; text-decoration:underline; }
 #msgBox pre { font:12px/1.6 var(--mono); margin:8px; }
+
+/* 工程树与共享编辑 / 调试工作区 */
+.layout [hidden] { display:none; }
+.project-pane, .workspace { min-width:0; min-height:0; }
+.project-pane { background:var(--bg2); }
+.project-pane .btn { padding:5px 7px; }
+.tree-actions, .tree-footer { padding:10px; }
+.tree-actions { border-bottom:1px solid var(--line); }
+.tree-footer { border-top:1px solid var(--line); }
+#moduleTools, .tree-footer { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#openKeil, #moduleDemo { width:100%; grid-column:1/-1; }
+#fileTree { flex:1 1 0; min-height:180px; overflow:auto; padding:8px 6px; font-size:13px; }
+#fileTree summary, .tree-file { display:flex; align-items:center; gap:7px; padding:6px; cursor:pointer; }
+#fileTree summary { list-style:none; user-select:none; }
+#fileTree summary::-webkit-details-marker { display:none; }
+#fileTree summary::before { content:""; width:6px; height:6px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); margin:0 3px; }
+#fileTree details[open]>summary::before { transform:rotate(45deg); }
+#fileTree svg { color:var(--accent); }
+.tree-group { margin-left:13px; border-left:1px solid var(--line); }
+.tree-group summary span { margin-left:auto; color:var(--muted); font:11px var(--mono); }
+.tree-file { border:0; background:none; font:13px var(--mono); color:var(--text); width:100%; padding-left:28px; text-align:left; overflow-wrap:anywhere; }
+.tree-file::before { content:""; flex:none; width:10px; height:13px; border:1px solid currentColor; color:var(--accent); background:linear-gradient(currentColor,currentColor) 50% 40% / 6px 1px no-repeat,linear-gradient(currentColor,currentColor) 50% 68% / 6px 1px no-repeat; }
+#includeFiles .tree-file::before { color:var(--warn); }
+#fileTree summary:hover,.tree-file:hover { background:var(--hover); }
+.tree-file[aria-current] { background:color-mix(in srgb,var(--accent) 17%,var(--panel)); box-shadow:inset 2px 0 var(--accent); }
+.workspace-head { flex-wrap:wrap; padding:0 10px 0 0; gap:8px; }
+.mode-switch { display:flex; }
+.mode-switch button { border:none; border-right:1px solid var(--line); border-top:2px solid transparent; color:var(--muted); background:none; padding:12px; font:13px var(--zh); cursor:pointer; }
+.mode-switch button[aria-pressed=true] { color:var(--text); background:var(--panel); border-top-color:var(--accent); }
+.mode-switch button:disabled { opacity:.45; cursor:default; }
+.mode-switch button:enabled:hover { color:var(--accent); }
+#editorTitle,#codeInfo { flex:1; min-width:50px; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.panel-editor,.panel-code { display:flex; flex:1; flex-direction:column; }
+.workspace { min-height:clamp(480px,56vh,740px); }
+.workspace .codemap-wrap { margin-top:auto; }
+@media(max-width:960px) {
+  .layout { grid-template-columns:215px minmax(0,1fr); }
+  .panel-regs { grid-column:1/-1; }
+}
+@media(max-width:700px) {
+  .layout { grid-template-columns:minmax(0,1fr); }
+  #fileTree { max-height:240px; flex:auto; min-height:0; }
+  .workspace-head { padding:4px; }
+}

@@ -394,6 +394,7 @@
     asm.blockMap = new Array(256).fill(0);
     asm.codeBytes = 0;
     asm.blanked = true;
+    workspaceMode(false);
     if (activeNode) { circuit.abort(activeNode); circuit.schedule(activeNode); }
     state.byteOwner = null;
     state.flashTotal = 0;
@@ -417,6 +418,7 @@
     state.asm.codeBytes = s.codeBytes;
     state.asm.listing = s.listing;
     state.asm.blanked = false;
+    workspaceMode(true);
     if (activeNode) circuit.schedule(activeNode);
     state.byteOwner = s.byteOwner;
     state.flashTotal = s.flashTotal;
@@ -626,7 +628,7 @@
         addr: it.addr === null ? '' : hex(it.addr, 4) + 'H',
         bytes: it.bytes.length ? it.bytes.map(function (b) { return hex(b); }).join(' ') : '',
         text: (it.label ? it.label + ': ' : '') + it.text,
-        src: it.src || ''
+        src: (it.file ? it.file+':'+it.line+'  ' : '')+(it.src || '')
       };
       Object.keys(cand).forEach(function (k) {
         var v = visualLen(cand[k]);
@@ -651,7 +653,7 @@
     state.pcOrphan = null;
     rebuildByteIndex();
     if (!state.asm) {
-      showListingEmpty('尚未载入程序：在左侧写汇编源码后点「汇编并载入」（Ctrl+Enter）');
+      showListingEmpty('尚未载入程序：在编辑模式写汇编源码后点「汇编并载入」（Ctrl+Enter）');
       return;
     }
     if (!state.asm.listing.length) {
@@ -675,8 +677,8 @@
         row.dataset.a = it.addr;
         row.dataset.len = it.kind === 'label' ? 0 : (it.bytes.length || 1);
         row.dataset.line = it.line;
-        if (it.file) {
-          row.title = it.file+':'+it.line+' · 双击定位源码';
+        if (!state.asm.isHex) {
+          row.title = (it.file || project.singleName)+':'+it.line+' · 双击定位源码';
           row.ondblclick = () => project.locate(it.file,it.line);
         }
         state.rows.push(row);
@@ -841,7 +843,7 @@
     if (!state.asm) {
       setTxt(el.curBytes, '—');
       setTxt(el.curText, '尚未载入程序');
-      el.curEffect.innerHTML = '在左侧编辑汇编源码后点击“汇编并载入”';
+      el.curEffect.innerHTML = '在编辑模式修改汇编源码后点击“汇编并载入”';
       return;
     }
     var n = entry ? entry.len : 1;
@@ -1022,8 +1024,26 @@
   }
 
   var project;
+  function workspaceMode(runView) {
+    const ready=!!state.asm?.codeBytes;
+    const running=runView && ready;
+    if (!running && state.running) pause();
+    $('editMode').setAttribute('aria-pressed',String(!running));
+    $('runMode').setAttribute('aria-pressed',String(running));
+    $('runMode').disabled=!ready;
+    $('editView').hidden=$('editorTitle').hidden=el.btnClear.hidden=running;
+    $('runView').hidden=el.codeInfo.hidden=!running;
+    if (running) {
+      const loaded=state.asm.loadedSource ?? activeNode?.loaded;
+      $('oldFirmware').hidden=loaded===undefined || STC.linker.same(loaded,project.snapshot());
+    } else syncGutter();
+  }
+
   function diagnostic(d,item) {
-    if (!item.file) return;
+    if (!item.file) {
+      d.onclick=()=>project.locate(null,item.line);
+      return;
+    }
     d.dataset.file=item.file;
     d.querySelector('.ln').textContent=item.file+':'+item.line;
     d.onclick=()=>project.locate(item.file,item.line);
@@ -1036,6 +1056,7 @@
     var res;
     try { res = STC.keil.compile(project.snapshot()); }
     catch (err) {
+      workspaceMode(false);
       el.asmStatus.textContent = '载入失败';
       el.asmStatus.className = 'status status-err';
       flashMsg(err.message + '，已保留原程序', 'err');
@@ -1067,6 +1088,7 @@
     });
 
     if (!res.ok) {
+      workspaceMode(false);
       el.asmStatus.textContent = '汇编失败（' + errs.length + ' 个错误）';
       el.asmStatus.className = 'status status-err';
       var hadCode = !!(state.asm && state.asm.listing.length);
@@ -1077,10 +1099,12 @@
     }
     /* 只有汇编成功才替换当前程序，避免失败时内部状态与界面不一致 */
     res.blanked = false;
+    res.loadedSource=project.snapshot();
     state.asm = res;
+    workspaceMode(true);
     state.lastErase = null;
     el.fUndo.classList.add('hidden');
-    if (activeNode) activeNode.loaded = project.snapshot();
+    if (activeNode) activeNode.loaded = res.loadedSource;
     resetCpu();
     renderListing();
     /* 光标默认停在程序入口，这样 F10「运行到光标行」可直接跳到入口
@@ -1141,7 +1165,7 @@
 
   function bindKeilFiles() {
     const picker = $('keilFile');
-    let name = 'program';
+
     let original = el.source.value;
     $('openKeil').onclick = () => picker.click();
     picker.onchange = async function () {
@@ -1158,8 +1182,7 @@
         if (/\x00/.test(source)) throw new Error('请选择文本格式的 A51、ASM 或 Intel HEX');
         if (/\.(hex|ihx)$/i.test(file.name) || /^\s*:/.test(source)) STC.keil.importHex(source);
         if (el.source.value && el.source.value !== original && !confirm('编辑区有改动，打开文件会替换当前内容。继续吗？')) return;
-        name = file.name.replace(/\.[^.]*$/, '');
-        el.source.value = source;
+        project.load(source,0,file.name);
         original = el.source.value;
         el.source.setSelectionRange(0, 0);
         el.source.scrollTop = 0;
@@ -1169,7 +1192,7 @@
 
     function download(text, ext) {
       const a = document.createElement('a');
-      a.download = project.name ? (ext==='.hex' ? (activeNode?.id || 'target')+'.hex' : project.name) : name + ext;
+      a.download = project.name ? (ext==='.hex' ? (activeNode?.id || 'target')+'.hex' : project.name) : project.singleName.replace(/\.[^.]*$/, '') + ext;
       a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1189,7 +1212,10 @@
   }
 
   function bindEvents() {
-    project = STC.createProjectEditor({updateGutter,build:assembleAndLoad,notify:flashMsg,clear:clearMsg});
+    project = STC.createProjectEditor({updateGutter,build:assembleAndLoad,notify:flashMsg,clear:clearMsg,
+      edit:()=>workspaceMode(false)});
+    $('editMode').onclick=()=>{ workspaceMode(false); el.source.focus(); };
+    $('runMode').onclick=()=>{ workspaceMode(true); updatePcRow(); };
     bindKeilFiles();
     /* 未捕获的脚本错误也显示在消息区，便于定位 */
     window.addEventListener('error', function (ev) {
@@ -1206,7 +1232,7 @@
     el.btnClear.addEventListener('click', guard('清空', function () {
       pause(); el.source.value = ''; clearMsg(); updateGutter();
       if (project.name) { el.source.dispatchEvent(new Event('input')); return; }
-      state.asm = null; state.lastErase = null; el.fUndo.classList.add('hidden'); resetCpu(); renderListing(); refreshAll();
+      state.asm = null; workspaceMode(false); state.lastErase = null; el.fUndo.classList.add('hidden'); resetCpu(); renderListing(); refreshAll();
       el.asmStatus.textContent = '尚未汇编'; el.asmStatus.className = 'status status-idle';
     }));
     el.btnStep.addEventListener('click', guard('单步执行', stepOnce));
@@ -1247,6 +1273,11 @@
 
     document.addEventListener('keydown', function (e) {
       if ($('debugger').hidden) return;
+      if (['F5','F8','F9','F10'].includes(e.key) && $('runView').hidden) {
+        e.preventDefault();
+        if (!state.asm?.codeBytes) return;
+        workspaceMode(true);
+      }
       if (e.key === 'F8') { e.preventDefault(); stepOnce(); }
       else if (e.key === 'F5') { e.preventDefault(); state.running ? pause() : run(); }
       else if (e.key === 'F9') { e.preventDefault(); pause(); resetCpu(); state.lastStep = null; refreshAll(); }
@@ -1261,6 +1292,7 @@
         var s = el.source.selectionStart, t = el.source.selectionEnd;
         el.source.value = el.source.value.slice(0, s) + '        ' + el.source.value.slice(t);
         el.source.selectionStart = el.source.selectionEnd = s + 8;
+        el.source.dispatchEvent(new Event('input'));
       }
     });
 
@@ -1399,6 +1431,7 @@
     pins.reset(state.cpu);
     pinView = STC.createPinView(pins, state.cpu);
     bindEvents();
+    project.load(DEFAULT_SOURCE);
     bindEditor();
     var savedRadix = 'hex';
     try { savedRadix = localStorage.getItem('stc15sim.radix') || 'hex'; } catch (e) { }
@@ -1419,7 +1452,7 @@
   function bindNode(node, board) {
     pause();
     if (!standalone) {
-      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active,
+      standalone = { cpu: state.cpu, asm: state.asm, pins: pins, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden,
         initial: state.initial, lastWrite: state.lastWrite, lastStep: state.lastStep };
     }
     activeNode = node;
@@ -1435,7 +1468,9 @@
     el.fUndo.classList.toggle('hidden', !state.lastErase);
     state.pcHistory = [];
     state.cursorAddr = state.cpu.pc;
-    project.load(chosen.source,chosen.activeFile);
+    $('targetName').textContent=(node ? node.id : 'Target 1')+' · STC15F2K60S2';
+    project.load(chosen.source,chosen.activeFile,chosen.fileName);
+    workspaceMode(!chosen.editing && (!node || STC.linker.same(node.source,node.loaded)));
     el.source.setSelectionRange(0, 0);
     el.source.scrollTop = 0;
     updateGutter();
@@ -1463,7 +1498,7 @@
       standalone = { cpu: state.cpu, pins: pins };
       current = standalone;
     }
-    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, lastStep: state.lastStep,
+    Object.assign(current, { asm: state.asm, source: project.snapshot(), activeFile: project.active, fileName: project.singleName, editing: !$('editView').hidden, lastStep: state.lastStep,
       lastWrite: state.lastWrite, initial: state.initial, lastErase: state.lastErase, clock: $('pinClock').value });
     if (STC.linker.same(current.source,current.loaded)) current.source=current.loaded;
     activeNode = circuit = null;

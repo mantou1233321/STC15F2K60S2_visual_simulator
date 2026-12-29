@@ -42,6 +42,7 @@ def check(page):
     page.click('#uartOpen')
     page.click('#ispRefresh')
     page.select_option('#ispPort', 'mock')
+    page.click('#editMode')
     page.fill('#source', 'LOOP: CPL P1.0\nSJMP LOOP\nEND')
     page.click('#ispStart')
     page.wait_for_selector('#ispWrite')

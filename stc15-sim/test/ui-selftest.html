@@ -298,6 +298,7 @@
         ok(doc.querySelectorAll('.msgbox .msg-ok').length > 0, '跳到入口后有成功提示');
 
         // ---- 编辑器行号栏 ----
+        doc.getElementById('editMode').click();
         var gut = doc.getElementById('gutter');
         var srcEl = doc.getElementById('source');
         var nLines = srcEl.value.split('\n').length;
@@ -377,17 +378,18 @@
         lst2.dispatchEvent(new win.Event('scroll'));
 
         // ---- 上面三栏等高对齐，且中间栏内部不留空白 ----
-        var pEd = doc.querySelector('.panel-editor').getBoundingClientRect();
-        var pCd = doc.querySelector('.panel-code').getBoundingClientRect();
+        var pEd = doc.querySelector('.project-pane').getBoundingClientRect();
+        var pCd = doc.querySelector('.workspace').getBoundingClientRect();
         var pRg = doc.querySelector('.panel-regs').getBoundingClientRect();
         ok(Math.abs(pEd.top - pCd.top) < 1 && Math.abs(pCd.top - pRg.top) < 1, '三栏顶端对齐');
         ok(Math.abs(pEd.bottom - pCd.bottom) < 2 && Math.abs(pCd.bottom - pRg.bottom) < 2,
            '三栏底端对齐（高度 ' + Math.round(pEd.height) + '/' + Math.round(pCd.height) + '/' + Math.round(pRg.height) + '）');
-        var cmWrap = doc.querySelector('.codemap-wrap').getBoundingClientRect();
+        var cmWrap = doc.getElementById('msgBox').getBoundingClientRect();
         ok(Math.abs(pCd.bottom - cmWrap.bottom) < 14,
-           '中间栏内部无空白（面板底 ' + Math.round(pCd.bottom) + ' vs 代码空间图底 ' + Math.round(cmWrap.bottom) + '）');
+           '中间栏内部无空白（面板底 ' + Math.round(pCd.bottom) + ' vs 输出栏底 ' + Math.round(cmWrap.bottom) + '）');
+        doc.getElementById('editMode').click();
         var editorH = doc.querySelector('.editor-wrap').getBoundingClientRect();
-        ok(editorH.bottom < pEd.bottom, '编辑器的文本域被拉伸填充（未超出面板）');
+        ok(editorH.height>200 && editorH.left>=pCd.left && editorH.right<=pCd.right && !lst.offsetHeight, '编辑器占据中间工作区，运行清单隐藏');
         ok(win.getComputedStyle(doc.querySelector('.panel-editor')).minHeight === '0px', '编辑器面板不再有写死的最小高度');
 
         // ---- 直接寻址 80H~FFH = SFR 的教学提示（用户最常见的困惑）----

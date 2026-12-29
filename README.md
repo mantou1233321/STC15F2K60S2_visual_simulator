@@ -40,11 +40,17 @@
 
 ![程序模拟子界面，U1 的汇编源码、当前指令、寄存器和内部 RAM](stc15-sim/docs/debugger.png)
 
+### 工程树与编辑模式
+
+点击左侧工程树中的源文件或头文件，中间工作区会切换到编辑模式并暂停仿真。按 **Ctrl+Enter** 构建并载入，成功后自动显示运行模式，按 **F8** 单步或 **F5** 连续执行。双击程序清单中的指令可回到对应源码行。构建失败时保留上次载入的固件。
+
+![编辑模式下的工程树和源码](stc15-sim/docs/project.png)
+
 ### 单芯片多文件工程
 
 点击「多文件工程」→「多文件示例」，即可调试主程序、LED 驱动和 INC 头文件。每颗芯片独立管理源码，支持 PUBLIC / EXTRN、段分配、链接映射和整工程 HEX 导出。原单文件模式保留。
 
-[操作与链接规则](stc15-sim/docs/linker.md) · [示例工程](stc15-sim/examples/multi-file.json) · [多文件调试截图](stc15-sim/docs/project.png)
+[操作与链接规则](stc15-sim/docs/linker.md) · [示例工程](stc15-sim/examples/multi-file.json) · [多文件运行截图](stc15-sim/docs/project-run.png)
 
 ### I²C 外设示例
 
@@ -125,7 +131,7 @@ LOOP: CPL P1.0
 **界面**
 
 - 编辑器行号栏（与正文严格对齐、光标所在行高亮）
-- 上面三栏等高对齐；编辑器与代码清单都有高度上限与横纵滚动条
+- 左侧工程树、中间编辑或运行视图、右侧寄存器，底部保留存储器和外设面板
 - 深灰主题 + 深色滚动条；网页全屏（`Ctrl+Shift+F`）
 
 ## 快速开始
@@ -252,7 +258,7 @@ Click **U1** on the board to inspect its source, current instruction, registers 
 
 [Hardware tools](stc15-sim/docs/hardware.md) include a Web Serial terminal and an optional Python ISP service. Install requirements-isp.txt and run isp_server.py locally. Tested with mock devices only. Back up the target before programming.
 
-Open A51, ASM or Intel HEX files from the editor toolbar. For Keil projects, enable **Options for Target → Output → Create HEX File**, rebuild and open the HEX output. Linear disassembly may interpret data as instructions. Export uses the current editor contents.
+Open A51, ASM or Intel HEX files from the project pane. Select a file to edit it. A successful build switches the central workspace to the instruction listing. Double-click an instruction to return to its source line. For Keil projects, enable **Options for Target → Output → Create HEX File**, rebuild and open the HEX output. Linear disassembly may interpret data as instructions. Export uses the current editor contents.
 
 **Execution control**
 

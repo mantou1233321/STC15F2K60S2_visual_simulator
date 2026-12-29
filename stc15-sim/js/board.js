@@ -537,7 +537,7 @@
   }
   function save() {
     const project={version:1,parts:parts.map(p=>({id:p.id,type:p.type,x:p.x,y:p.y,
-      source:p.source,activeFile:p.activeFile,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,down:p.down,addr:p.addr,
+      source:p.source,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,down:p.down,addr:p.addr,
       scl:p.bus?.scl,sda:p.bus?.sda,inputs:p.device?.inputs,memory:p.device?.memory && Array.from(p.device.memory)})),
       links:model.links.map(l=>[l.from.id,l.to.id])};
     const a=document.createElement('a');
@@ -558,7 +558,7 @@
         if(loaded!==null && typeof loaded!=='string') STC.linker.validate(loaded);
         if(!baudRates.includes(baud)) throw new Error('芯片参数错误');
         p=next.add(id,loaded || '');
-        Object.assign(p,{baud,source:STC.linker.same(source,loaded)?loaded:source,loaded,activeFile:part.activeFile});
+        Object.assign(p,{baud,source:STC.linker.same(source,loaded)?loaded:source,loaded,activeFile:part.activeFile,fileName:typeof part.fileName==='string'?part.fileName:undefined});
         if(part.scl!==undefined) p.bus=new Bus(p,part.scl,part.sda);
       }
       ids.set(id,Object.assign(p,{id,type,x,y}));
