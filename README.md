@@ -17,6 +17,17 @@
 
 ## 界面预览
 
+工作台和程序调试器共用 VS Code 风格的深浅配色。首次打开跟随系统，点击右上角的太阳或月亮按钮切换主题。浏览器允许本地存储时会记住选择。
+
+<details>
+<summary>查看浅色模式下的 PCB 父界面和程序子界面</summary>
+
+![浅色模式下的 PCB 工作台](stc15-sim/docs/board-light.png)
+
+![浅色模式下的 U1 程序调试器](stc15-sim/docs/debugger-light.png)
+
+</details>
+
 ### PCB 模拟父界面
 
 打开 [PCB 工作台](stc15-sim/docs/board.md) 即可运行双机串口示例。U1 向 U2 发送数字，U2 用数码管显示收到的值并回传。下方的总线监视器记录每次收发。

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>STC15F2K60S2 汇编可视化模拟器</title>
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,6 +16,10 @@
     <button id="projectOpen">打开工程</button><input type="file" id="projectFile" accept=".json" hidden>
     <button id="projectSave">保存工程</button>
     <button id="solo">独立模拟器 ↗</button>
+    <button type="button" class="btn theme-toggle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path/></svg>
+      <span></span>
+    </button>
   </header>
   <div class="pcb-tools">
     <button id="boardRun" class="pcb-primary">▶　运行</button>
@@ -87,6 +92,10 @@
     <span id="asmStatus" class="status status-idle">尚未汇编</span>
     <span id="runStatus" class="status status-idle">已停止</span>
     <button id="btnFull" class="btn btn-ghost btn-full" title="进入网页全屏（Ctrl+Shift+F）">⛶ 全屏</button>
+    <button type="button" class="btn theme-toggle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path/></svg>
+      <span></span>
+    </button>
   </div>
 </header>
 
@@ -314,8 +323,8 @@
           <div id="pinStats"></div>
           <svg viewBox="0 0 440 104" role="img" aria-label="引脚电平波形">
             <text x="4" y="20">H</text><text x="4" y="56">Z</text><text x="4" y="92">L</text>
-            <path stroke="#383f46" d="M24 16H424 M24 52H424 M24 88H424 M24 8V96 M124 8V96 M224 8V96 M324 8V96 M424 8V96"/>
-            <path id="pinWave" stroke="#35d07f" stroke-width="2" fill="none"/>
+            <path stroke="var(--border)" d="M24 16H424 M24 52H424 M24 88H424 M24 8V96 M124 8V96 M224 8V96 M324 8V96 M424 8V96"/>
+            <path id="pinWave" stroke="var(--accent2)" stroke-width="2" fill="none"/>
           </svg>
           <div class="pin-axis"><span>−80 T</span><span>−40</span><span>现在</span></div>
         </div>

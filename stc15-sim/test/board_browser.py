@@ -8,14 +8,27 @@ from playwright.sync_api import sync_playwright, expect
 
 
 def check(page, url):
+    page.emulate_media(color_scheme='dark')
     page.goto(url)
+    root = page.locator('html')
+    expect(root).to_have_attribute('data-theme', 'dark')
+    page.click('.pcb-head .theme-toggle')
+    expect(root).to_have_attribute('data-theme', 'light')
+    page.reload()
+    expect(root).to_have_attribute('data-theme', 'light')
     expect(page.locator('#trace')).to_contain_text('05H')
     page.click('#part-U1 .chip-body')
+    expect(page.locator('.topbar .theme-toggle')).to_have_text('深色模式')
+    draft = page.input_value('#source')
+    page.click('.topbar .theme-toggle')
+    assert page.input_value('#source') == draft
+    expect(root).to_have_attribute('data-theme', 'dark')
     page.click('[data-space="pins"]')
     page.click('[data-pin="P3.1"]')
     expect(page.locator('#pinStats')).to_contain_text('115200 baud')
     page.fill('#source', '; U1 draft')
     page.click('#backBoard')
+    expect(page.locator('.pcb-head .theme-toggle')).to_have_text('浅色模式')
     page.click('#part-U2 .chip-body')
     assert 'MOV P2,A' in page.input_value('#source')
     page.click('#backBoard')
