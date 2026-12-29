@@ -40,19 +40,21 @@
   <div class="pcb-work">
     <div class="pcb-left">
       <section class="pcb-stage">
-        <div class="pcb-caption"><b>PCB 视图</b><span id="boardHint" role="status">点击芯片进入调试 · 拖动器件布局 · 依次点 TX 和 RX 连线</span></div>
+        <div class="pcb-caption"><b>原理图</b><span id="boardHint" role="status">拖动空白处平移 · 滚轮缩放 · 点击芯片调试</span>
+          <div class="pcb-spacer"></div>
+          <button id="zoomOut" title="缩小">−</button><output id="zoomLevel"></output><button id="zoomIn" title="放大">＋</button>
+          <button id="fitSheet">适应窗口</button>
+        </div>
         <div class="pcb-scroll">
-          <svg id="pcb" viewBox="0 0 960 548" xmlns="http://www.w3.org/2000/svg" aria-label="交互式虚拟 PCB">
+          <svg id="pcb" viewBox="0 0 1120 580" xmlns="http://www.w3.org/2000/svg" aria-label="交互式电路原理图">
             <defs>
-              <pattern id="pcbDots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".8" fill="#bafedd" opacity=".13"/></pattern>
-              <linearGradient id="boardFill" x2="1" y2="1"><stop stop-color="#125c50"/><stop offset="1" stop-color="#073f38"/></linearGradient>
-              <linearGradient id="package" x2=".5" y2="1"><stop stop-color="#383f45"/><stop offset="1" stop-color="#151a20"/></linearGradient>
-              <linearGradient id="lead"><stop stop-color="#757f86"/><stop offset=".45" stop-color="#eef5f4"/><stop offset="1" stop-color="#929fa0"/></linearGradient>
+              <pattern id="minorGrid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" class="minor"/></pattern>
+              <pattern id="majorGrid" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#minorGrid)"/><path d="M50 0H0V50" class="major"/></pattern>
             </defs>
-            <g id="silk"></g><g id="nets" fill="none"></g><g id="devices"></g>
+            <rect id="paper" fill="url(#majorGrid)"/><g id="nets" fill="none"></g><g id="devices"></g>
           </svg>
         </div>
-        <div class="pcb-foot"><span>●　UART 1</span><span>●　GPIO</span><span id="busLegend" hidden>●　SCL / SDA</span><span id="boardClock">STC-Y5　/　12 MHz　/　1T</span></div>
+        <div class="pcb-foot"><span id="probe">悬停引脚或导线查看信号 · 点击锁定</span><span id="boardClock"></span></div>
       </section>
       <section class="pcb-log">
         <div class="pcb-caption"><b>总线监视器</b><select id="traceMode" aria-label="监视协议"><option value="uart">UART · 8N1</option><option value="i2c">I²C · 7 位地址</option></select><div class="pcb-spacer"></div><button id="clearTrace">清空</button></div>
@@ -424,6 +426,7 @@
 <script src="js/trainer-view.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
+<script src="js/schematic.js"></script>
 <script src="js/board.js"></script>
 </body>
 </html>

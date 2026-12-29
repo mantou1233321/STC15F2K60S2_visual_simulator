@@ -1076,6 +1076,26 @@ test('Timer0：12T 分频和模式 2 的 8 位重装',()=>{
   cpu.tickTimer0(11);eq(cpu.sfr[0x8a],255);
   cpu.tickTimer0(1);eq([cpu.sfr[0x8a],cpu.sfr[0x88]],[123,48]);
 });
+test('原理图：封装编号唯一、换封装保留信号名',()=>{
+  for(const [pkg,count,tx,rx] of [['LQFP44',44,19,18],['PDIP40',40,22,21]]){
+    const pins=STC.schematic.terminals({pkg});
+    eq(Object.values(pins).map(p=>p.n).sort((a,b)=>a-b),Array.from({length:count},(_,i)=>i+1));
+    eq([pins['P3.1'].n,pins['P3.0'].n],[tx,rx]);
+    eq(!!pins['P4.0'],pkg==='LQFP44');
+  }
+});
+test('原理图：LCD 改接引脚在整板复位后继续解码',()=>{
+  const board=new STC.Circuit(), chip=board.add('U1','SJMP $');
+  chip.trainer=chip.hasLCD=true;
+  chip.lcdPins={CS:'P1.2',SID:'P1.1',SCLK:'P1.0'};
+  board.resetChip(chip);
+  const c=chip.cpu;
+  c.writeBit(0x92,0);c.writeBit(0x92,1);
+  for(const b of [248,0,192]) for(let i=7;i>=0;i--){
+    c.writeBit(0x90,0);c.writeBit(0x91,(b>>i)&1);c.writeBit(0x90,1);
+  }
+  ok(c.peripheral.display);
+});
 test('开发板：矩阵按键响应行选，读锁存值不受影响',()=>{
   const c=new STC.CPU(), d=c.peripheral=new STC.trainer.Trainer(c,11059200);
   d.press('Enter',true);eq(c.readBit(0xb4),1);

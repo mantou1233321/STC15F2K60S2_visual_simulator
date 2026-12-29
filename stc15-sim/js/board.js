@@ -6,12 +6,12 @@
   const prefix = {lcd:'LCD',pad:'KP',chip:'U', led:'D', digit:'DS', key:'K',oled:'OLED',eeprom:'EE',pcf:'IO'};
   const baudRates = [2400,4800,9600,19200,38400,57600,115200];
   const hex = (n, len = 2) => n.toString(16).toUpperCase().padStart(len, '0');
-  const label = '点击芯片进入调试 · 拖动器件布局 · 依次点 TX 和 RX 连线';
+  const label = '拖动空白处平移 · 滚轮缩放 · 点击芯片调试';
   const hint = text => $('boardHint').textContent = text;
   const byId = id => parts.find(p => p.id === id);
   const each = (n, fn) => Array.from({length:n}, (_, i) => fn(i)).join('');
   const node = p => p.type === 'chip' ? p : p.owner;
-  let model, parts, selected, pending, running = false, raf, height, drag;
+  let model, parts, selected, pending, running = false, raf, drag;
   let scroll = 0, traceLast, busTrace;
   function setTrace(mode) {
     $('traceMode').value=mode;
@@ -31,8 +31,7 @@
   }
   const {addresses,types,pins,Bus}=STC.i2c;
   const isBus=p=>Object.hasOwn(types,p.type);
-  const size={lcd:[230,134],pad:[318,97],chip:[160,110],led:[135,50],digit:[55,80],key:[55,80],
-    oled:[160,124],pcf:[136,65],eeprom:[105,63]};
+  const sheet=STC.schematic, size=sheet.size;
   function attach(p,addr) {
     p.addr=addr;
     p.device=new types[p.type]();
@@ -57,45 +56,21 @@
     stop();
     model=new STC.Circuit();
     const a=model.add('U1',STC.oledDemo);
-    Object.assign(a,{type:'chip',x:219,y:247});
-    const oled={type:'oled',id:'OLED1',x:688,y:195,owner:a};
-    const pcf={type:'pcf',id:'IO1',x:688,y:417,owner:a};
+    Object.assign(a,{type:'chip',x:600,y:300});
+    const oled={type:'oled',id:'OLED1',x:200,y:160,owner:a};
+    const pcf={type:'pcf',id:'IO1',x:200,y:420,owner:a};
     attach(oled,0x3c);
     attach(pcf,0x20);
     pcf.device.inputs=0xb6;
-    parts=[a,oled,pcf,{type:'led',id:'D1',x:219,y:439,owner:a,port:2}];
+    parts=[a,oled,pcf,{type:'led',id:'D1',x:910,y:160,owner:a,port:2}];
     syncBuses();
     model.advance(220000);
     selected=oled;
-    height=548;
+
     pending=null;
     $('boardSpeed').value='2400';
     build();
     hint('点击运行，切换 IO1 的输入位，观察 OLED 底部与 D1 同步更新');
-  }
-  function moduleArt(p) {
-    const who=p.id+' · '+p.owner.id+' · 0x'+hex(p.addr);
-    if(p.type==='oled') return `
-      <rect x="-153" y="-106" width="306" height="212" rx="9" class="outline"/>
-      <rect x="-150" y="-103" width="300" height="206" rx="8" fill="#1c4e87" stroke="#6194d3"/>
-      ${each(4,i=>`<circle cx="${i%2?137:-137}" cy="${i<2?-90:90}" r="6" fill="#0b2d37" stroke="#c1c6b7" stroke-width="3"/>`)}
-      ${each(4,i=>`<circle cx="${i*40-60}" cy="-94" r="5" stroke="#f0cc8b" stroke-width="3" fill="#0a2438"/><text x="${i*40-60}" y="-78" font-size="11" fill="white">${['GND','VCC','SCL','SDA'][i]}</text>`)}
-      <rect x="-139" y="-73" width="278" height="147" rx="3" fill="#080f1a" stroke="#527297"/>
-      <path class="oled-pixels" id="screen-${p.id}" transform="translate(-128,-64) scale(2)" fill="#8deaff"/>
-      <text y="94" fill="white">0.96″　SSD1306　128×64</text>
-      <text y="123" class="silk-tag">${who}</text>`;
-    if(p.type==='pcf') return `
-      <rect x="-130" y="-49" width="260" height="98" rx="6" class="outline"/>
-      <text y="-28" class="silk-tag">PCF8574 · ${who}</text>
-      ${each(8,i=>`<g data-input="${7-i}" transform="translate(${i*30-105} 4)">
-        <rect x="-12" y="-20" width="24" height="40" rx="3" fill="#13272b" stroke="#81b1a7"/>
-        <rect id="io-${p.id}-${7-i}" x="-8" width="16" height="14" rx="2"/>
-        <text y="36" font-size="11">P${7-i}</text></g>`)}`;
-    return `<rect x="-99" y="-48" width="198" height="96" rx="6" class="outline"/>
-      <text y="-25" class="silk-tag">AT24C02 · ${who}</text>
-      <rect x="-68" y="-14" width="136" height="44" fill="url(#package)" stroke="#0b1519" rx="4"/>
-      ${each(8,i=>`<rect x="${i<4?-81:68}" y="${(i%4)*10-10}" width="13" height="5" fill="url(#lead)"/>`)}
-      <text id="mem-${p.id}" y="13" fill="#afe0fe"></text>`;
   }
   function paint(p) {
     const d=p.device;
@@ -125,6 +100,21 @@
       }
     } else $('mem-'+p.id).textContent='['+hex(d.ptr)+'] '+hex(d.memory[d.ptr])+'H';
   }
+  function rewire(p,label,name){
+    const c=p.owner;
+    if(p.type==='lcd'){
+      if(!/^P/.test(name)||!sheet.number(c,name)) return hint('请选择 GPIO 引脚');
+      const lines={...(p.lines||STC.trainer.defaultLCD),[label]:name};
+      if(new Set(Object.values(lines)).size!==3) return hint('LCD 信号不能共用引脚');
+      p.lines=lines;
+    }else{
+      if(!pins.includes(name)||!sheet.number(c,name)) return hint('该引脚不可用于 I²C');
+      const scl=label==='SCL'?name:c.bus.scl, sda=label==='SDA'?name:c.bus.sda;
+      if(scl===sda) return hint('SCL 与 SDA 不能使用相同引脚');
+      c.bus.configure(scl,sda);
+    }
+    hint(c.id+'.'+name+' → '+(isBus(p)?'整条 I²C 总线':p.id)+'.'+label+' · 请同步修改程序');
+  }
   function busFields(p,field,cfg) {
     const bus=p.owner.bus;
     field('七位地址',addresses[p.type].map(v=>'0x'+hex(v)),'0x'+hex(p.addr),v=>{
@@ -132,12 +122,7 @@
       p.addr=Number(v);
     });
     for (const key of ['scl','sda']) {
-      field(key.toUpperCase()+' · '+p.owner.id,pins,bus[key],v=>{
-        const scl=key==='scl'?v:bus.scl, sda=key==='sda'?v:bus.sda;
-        if(scl===sda) return hint('SCL 与 SDA 不能使用相同引脚');
-        bus.configure(scl,sda);
-        hint('已更新 '+p.owner.id+' 的整条 I²C 总线，请同步修改程序');
-      });
+      field(key.toUpperCase()+' · '+p.owner.id,pins.filter(name=>sheet.number(p.owner,name)),bus[key],v=>rewire(p,key.toUpperCase(),v));
     }
     const tips={oled:'0.96 英寸 · 128×64。控制字 00H 发命令，40H 发数据。',
       pcf:'点击板上 P7～P0 切换输入。绿色为高电平。',eeprom:'256 字节，8 字节页。复位保留内容。'};
@@ -181,14 +166,14 @@
       symbols.get('PIN_LCD_SCLK')===0xb7;
     const profile=$('boardProfile').value;
     const withPanel=preset || profile==='lcd' || (profile==='auto' && matches);
-    Object.assign(c,{type:'chip',x:withPanel?216:480,y:withPanel?196:270,
+    Object.assign(c,{type:'chip',x:240,y:300,
       fileName:incoming.name,activeFile:incoming.active,device:incoming.device});
     stop();
     model=next;
     parts=[c];
-    if(withPanel) parts.push({type:'lcd',id:'LCD1',owner:c,x:646,y:188},
-      {type:'pad',id:'KP1',owner:c,x:480,y:427});
-    selected=c; height=548; pending=null;
+    if(withPanel) parts.push({type:'lcd',id:'LCD1',owner:c,x:810,y:170},
+      {type:'pad',id:'KP1',owner:c,x:810,y:430});
+    selected=c; pending=null;
     $('boardSpeed').value='auto';
     build();
     hint(preset?'点击 U1 载入程序 · LCD 与矩阵按键已接线':
@@ -209,15 +194,19 @@
   }
   function syncPanels(){
     for(const c of model.chips){
-      const lcd=parts.some(p=>p.owner===c && p.type==='lcd');
+      const lcd=parts.find(p=>p.owner===c && p.type==='lcd');
       const pad=parts.some(p=>p.owner===c && p.type==='pad');
-      const enabled=lcd || pad;
+      const enabled=!!lcd || pad;
       if(enabled!==!!c.trainer) {
         c.trainer=enabled;
         STC.trainer.attach(c.cpu,enabled,model.hz);
       }
-      c.hasLCD=lcd;
-      if(enabled) c.cpu.peripheral.hasLCD=lcd;
+      c.hasLCD=!!lcd;
+      c.lcdPins=lcd?.lines;
+      if(enabled){
+        c.cpu.peripheral.hasLCD=c.hasLCD;
+        c.cpu.peripheral.connectLCD(c.lcdPins);
+      }
       if(enabled && !pad) panel.release(c);
     }
   }
@@ -230,111 +219,118 @@
     model = new STC.Circuit();
     const a = model.add('U1', STC.boardPrograms.sender);
     const b = model.add('U2');
-    Object.assign(a, {type:'chip', x:240, y:264});
-    Object.assign(b, {type:'chip', x:720, y:264});
+    Object.assign(a, {type:'chip', x:280, y:300});
+    Object.assign(b, {type:'chip', x:840, y:300, mirror:true});
     parts = [a,b,
-      {type:'led',id:'D1',x:240,y:83,owner:a,port:0},
-      {type:'led',id:'D2',x:720,y:83,owner:b,port:1},
-      {type:'key',id:'K1',x:240,y:450,owner:a},
-      {type:'digit',id:'DS1',x:720,y:450,owner:b,port:2}];
+      {type:'led',id:'D1',x:60,y:160,owner:a,port:0},
+      {type:'led',id:'D2',x:1060,y:320,owner:b,port:1},
+      {type:'key',id:'K1',x:560,y:430,owner:a},
+      {type:'digit',id:'DS1',x:560,y:160,owner:b,port:2}];
     model.connect(a,b);
     model.connect(b,a);
     model.advance(13000);
     selected = a;
-    height = 548;
+
     pending = null;
     build();
   }
 
-  function chipArt(c) {
-    const dir = c.x <= 480 ? 1 : -1;
-    const pad = (role,y) => `<g class="pad" data-pad="${role}" transform="translate(${dir*119} ${y})">
-      <circle r="16" fill="transparent"/><circle r="8" fill="#0c302d" stroke="#ffcc75" stroke-width="4"/>
-      <text x="${dir*26}" y="-9" class="pad-name">${role}</text></g>`;
-    return `<rect x="-98" y="-98" width="196" height="196" rx="5" class="outline"/>
-      ${each(4,side=>`<g transform="rotate(${side*90})">${each(11,i=>`<rect x="${i*13-68}" y="-93" width="6" height="23" rx="1" fill="url(#lead)"/>`)}</g>`)}
-      <g class="chip-body">
-        <rect x="-76" y="-73" width="152" height="152" rx="8" fill="#061914" opacity=".8"/>
-        <rect x="-76" y="-76" width="152" height="152" rx="7" fill="url(#package)" stroke="#11191c" stroke-width="2"/>
-        <rect x="-71" y="-71" width="142" height="142" rx="5" fill="none" stroke="#445058"/>
-        <circle cx="-58" cy="-58" r="5" fill="#13191e" stroke="#61676b"/>
-        <text y="-31" class="chip-id">${c.id}</text>
-        <text y="-5" class="chip-model">${deviceName(c)}</text>
-        <text y="14" class="chip-clock">Y5 · ${model.hz/1e6} MHz</text>
-        <rect x="-51" y="30" width="102" height="26" rx="5" fill="#0c1419"/>
-        <text y="48" id="pc-${c.id}" fill="#87eace"></text>
-      </g>${pad('TX',-30*dir)}${pad('RX',30*dir)}`;
-  }
   function art(p) {
-    const tag = (y,port) => `<text y="${y}" class="silk-tag">${p.id}　${p.owner.id}.${port}</text>`;
-    if (p.type === 'chip') return chipArt(p);
-    if (panel.supported(p)) return panel.art(p);
-    if (isBus(p)) return moduleArt(p);
-    if (p.type === 'key') return `<rect x="-36" y="-36" width="72" height="72" rx="5" class="outline"/>
-      <rect x="-29" y="-29" width="58" height="58" rx="5" fill="#a9b3ab" stroke="#0c201c" stroke-width="3"/>
-      ${each(4,i=>`<circle cx="${i%2?21:-21}" cy="${i>1?21:-21}" r="3" fill="#263633"/>`)}
-      <circle r="19" fill="#151e22"/><circle r="15" id="key-${p.id}" stroke="#536368" stroke-width="2"/>
-      ${tag(54,'P3.2')}`;
-    if (p.type === 'digit') return `<rect x="-41" y="-53" width="82" height="106" rx="5" class="outline"/>
-      <rect x="-36" y="-48" width="72" height="96" rx="4" fill="#17191d" stroke="#62706b"/>
-      <g id="digit-${p.id}" transform="skewX(-4)" stroke-width="6" stroke-linecap="round">
-        ${['M-14 -36h28','M19 -30v24','M19 6v24','M-14 36h28','M-19 6v24','M-19 -30v24','M-14 0h28','M28 36h0.1'].map(d=>`<path d="${d}"/>`).join('')}
-      </g>${tag(70,'P'+p.port)}`;
-    return `<rect x="-123" y="-22" width="246" height="44" rx="5" class="outline"/>
-      <g id="led-${p.id}">${each(8,i=>`<g transform="translate(${i*29-102} 0)"><rect x="-11" y="-15" width="22" height="30" rx="4" fill="#0d2829" stroke="#639188"/>
-      <rect x="-7" y="-11" width="14" height="22" rx="3"/><text y="35" font-size="10">${7-i}</text></g>`)}</g>${tag(-32,'P'+p.port)}`;
+    if(p.type==='chip') return sheet.symbol(p,deviceName(p),model.hz);
+    if(panel.supported(p)) return panel.art(p);
+    const [w,h]=size[p.type];
+    const title=isBus(p)?names[p.type]+' · 0x'+hex(p.addr):p.owner.id+'.P'+(p.type==='key'?'3.2':p.port);
+    const box=`<rect class="outline" x="${-w}" y="${20-h}" width="${2*w}" height="${2*h-40}"/>
+      <text class="ref" y="${10-h}">${p.id} · ${title}</text>`;
+    if(p.type==='oled') return box+`<rect x="-132" y="-68" width="264" height="136" fill="#10191c"/>
+      <path class="oled-pixels" id="screen-${p.id}" transform="translate(-128,-64) scale(2)" fill="#b3f6ff"/>`;
+    if(p.type==='pcf') return box+each(8,i=>`<g data-input="${7-i}" transform="translate(${i*30-105} -6)">
+      <rect x="-12" y="-20" width="24" height="40" class="keycap"/>
+      <rect id="io-${p.id}-${7-i}" x="-8" width="16" height="14"/>
+      <text y="37">P${7-i}</text></g>`);
+    if(p.type==='eeprom') return box+`<text id="mem-${p.id}" y="5"></text>`;
+    if(p.type==='key') return box+`<circle id="key-${p.id}" cx="32" r="6"/>
+      <path class="lead" d="M-50 0H-28L4 ${p.down?0:-14}M4 0H16v6m-9 0h18m-15 4h12m-9 4h6"/>`;
+    const side=p.x<p.owner.x?1:-1;
+    if(p.type==='digit') return box+`<g id="digit-${p.id}" transform="translate(${-side*10} 0)" stroke-width="6">
+        ${['M-14 -36h28','M19 -30v24','M19 6v24','M-14 36h28','M-19 6v24','M-19 -30v24','M-14 0h28','M28 36h4'].map(d=>`<path d="${d}"/>`).join('')}
+      </g>`+each(8,i=>`<text x="${side*43}" y="${20*i-65}">${'abcdefg'[i]||'dp'}</text>`);
+    return box+`<g id="led-${p.id}">${each(8,i=>`<g transform="translate(0 ${70-i*20})">
+      <circle cx="${-side*16}" r="6.5" stroke="currentColor"/><text x="${side*17}" y="5">D${7-i}</text></g>`)}</g>`;
   }
-  function routes() {
-    const lines = [];
-    function wire(x,y,u,v,color,offset=0) {
-      const mid = (x+u)/2 + offset;
-      const d = Math.abs(u-x)<5 ? `M${x} ${y}L${u} ${v}` : `M${x} ${y}H${mid}V${v}H${u}`;
-      lines.push(`<path d="${d}" stroke="#09322d" stroke-width="7"/><path d="${d}" stroke="${color}" stroke-width="2.8"/>`);
-    }
-    for (const p of parts) if (p.owner) {
-      if(isBus(p)) {
-        for(const i of [-1,1]) {
-          wire(p.owner.x,p.owner.y+58+i*6,p.x,p.y+i*6,i===1?'#9be1fc':'#c0aaff',i*6);
-        }
-        continue;
-      }
-      if(panel.supported(p)){
-        if(p.type==='lcd') {
-          for(let i=-1;i<=1;i++) wire(p.owner.x,p.owner.y+i*10,p.x,p.y+i*10,'#8fd9eb',i*8);
-        } else {
-          const y=(p.y+p.owner.y)/2;
-          lines.push(`<path d="M${p.owner.x} ${p.owner.y}V${y}H${p.x-140}V${p.y-72}" stroke="#5ad3b3" stroke-width="3" fill="none"/>`);
-        }
-        continue;
-      }
-      const inset = p.type==='led'?22:p.type==='key'?36:53;
-      const sign = Math.sign(p.owner.y-p.y);
-      const dy = Math.abs(p.owner.y-p.y) > 105+inset ? sign : 0;
-      wire(p.x,p.y+dy*inset,p.owner.x,p.owner.y-dy*98,'#5ad3b3');
-    }
-    for (const [i,l] of model.links.entries()) {
-      const a = l.from, b = l.to;
-      const da=a.x<=480?1:-1, db=b.x<=480?1:-1;
-      const x=a.x+da*119, y=a.y-da*30, u=b.x+db*119, v=b.y+db*30;
-      wire(x,y,u,v,'#ffbd61',i%2?31:-31);
-      const dx=Math.sign(u-x);
-      if (Math.abs(u-x)>100) lines.push(`<path transform="translate(${u-dx*67} ${v}) scale(${dx} 1)" d="M-6 -6L6 0L-6 6Z" fill="#ffcf80"/>`);
-    }
-    $('nets').innerHTML = lines.join('');
+  let nets=[], lock, hover, current, pan, zoom=1, cx=0, cy=0, autoFit=true;
+  function viewport(){
+    const svg=$('pcb'), w=svg.clientWidth/zoom, h=svg.clientHeight/zoom;
+    if(!w||!h) return;
+    const x=cx-w/2,y=cy-h/2;
+    svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+    for(const [k,v] of Object.entries({x,y,width:w,height:h})) $('paper').setAttribute(k,v);
+    $('zoomLevel').textContent=Math.round(zoom*100)+'%';
   }
-  function silk() {
-    const h=height;
-    $('pcb').setAttribute('viewBox','0 0 960 '+h);
-    $('silk').innerHTML = `<rect x="3" y="3" width="954" height="${h-6}" rx="21" fill="url(#boardFill)" stroke="#539184" stroke-width="2"/>
-    <rect x="10" y="10" width="940" height="${h-20}" rx="15" fill="url(#pcbDots)" stroke="#85c9b2" stroke-opacity=".4"/>
-    ${each(4,i=>`<circle cx="${i%2?927:33}" cy="${i>1?h-33:33}" r="11" fill="#101d23" stroke="#c9b177" stroke-width="5"/>`)}
-    ${each(2,i=>`<g transform="${i?'translate(960 0) scale(-1 1)':''}">
-      ${each(7,k=>`<path d="M${120+k*9} 190l-56 -56V${61+k*6} M${120+k*9} 336l-56 56v${61+k*6}" stroke="#338675" fill="none" opacity=".5" stroke-width="2"/>`)}
-      ${each(16,k=>`<rect x="31" y="${148+k*15}" width="13" height="13" rx="2" fill="#0f2626"/><rect x="35" y="${152+k*15}" width="5" height="5" fill="#c8ac71"/>`)}
-      ${each(5,k=>`<rect x="395" y="${120+k*14}" width="24" height="8" rx="1" fill="#b6c5b7"/><rect x="400" y="${120+k*14}" width="14" height="8" fill="#273031"/>`)}
-    </g>`)}
-    <text x="480" y="43" class="board-name">STC LAB　 /　 ${parts.some(panel.supported)?'GPIO':parts.some(isBus)?'I²C':'UART'}</text>
-    <text x="480" y="${h-24}" class="chip-clock">VIRTUAL PCB　·　REV 01</text>`;
+  function fit(){
+    const svg=$('pcb');
+    if(!svg.clientWidth) return;
+    const box=$('devices').getBBox(), lines=$('nets').getBBox();
+    const left=Math.min(box.x,nets.length?lines.x:Infinity), top=Math.min(box.y,nets.length?lines.y:Infinity);
+    const right=Math.max(box.x+box.width,nets.length?lines.x+lines.width:-Infinity);
+    const bottom=Math.max(box.y+box.height,nets.length?lines.y+lines.height:-Infinity);
+    cx=(left+right)/2; cy=(top+bottom)/2;
+    zoom=Math.min(1.6,svg.clientWidth/(right-left+64),svg.clientHeight/(bottom-top+64));
+    autoFit=true;
+    viewport();
+  }
+  function scale(f,anchor={x:cx,y:cy}){
+    const next=Math.max(Math.min(zoom,.18),Math.min(4,zoom*f));
+    cx=anchor.x+(cx-anchor.x)*zoom/next;
+    cy=anchor.y+(cy-anchor.y)*zoom/next;
+    zoom=next; autoFit=false; viewport();
+  }
+  function routes(){
+    nets=sheet.connections(parts,model.links);
+    $('nets').innerHTML=nets.map(sheet.trace).join('');
+    nets.forEach((n,i)=>n.el=$('nets').children[i]);
+    showSignals();
+  }
+  function inspect(el){
+    const line=el.closest('[data-net]'), pin=el.closest('[data-terminal]');
+    if(line) return nets[+line.dataset.net];
+    if(!pin) return null;
+    const c=byId(pin.closest('[data-part]').dataset.part), name=pin.dataset.terminal;
+    return nets.find(n=>n.c===c && n.name===name || n.p===c && name==='P3.0') ||
+      {c,name,title:c.id+'.'+name+' #'+sheet.number(c,name)};
+  }
+  function showSignals(){
+    const pick=lock||hover;
+    for(const c of model.chips) if(c.trainer) c.pins.external(c.cpu,0xb0,c.cpu.cycles);
+    for(const n of nets){
+      const level=n.c.pins.pins[n.name]?.level;
+      if(n.level!==level){ n.el.dataset.level=level; n.level=level; }
+      n.el.classList.toggle('active',!!pick && n.c===pick.c && n.name===pick.name);
+    }
+    let msg='悬停引脚或导线查看信号 · 点击锁定';
+    if(pick){
+      const {c,name,title}=pick,pin=c.pins.pins[name];
+      msg=(lock?'◆ ':'')+title;
+      if(pin){
+        const m=c.pins.measure(pin,c.cpu.cycles,model.hz/1e6);
+        msg+=' · '+(pin.level==='Z'?'高阻':pin.level?'H · '+$('pinV').value+' V':'L · 0 V');
+        if(pick.p?.type==='chip') msg+=' · '+c.baud+' baud';
+        else if(m) msg+=' · '+Math.round(m.hz)+' Hz';
+      }
+    }
+    if($('probe').textContent!==msg) $('probe').textContent=msg;
+  }
+  function bindSheet(){
+    const svg=$('pcb');
+    $('fitSheet').onclick=fit;
+    $('zoomIn').onclick=()=>scale(1.25);
+    $('zoomOut').onclick=()=>scale(.8);
+    new ResizeObserver(()=>autoFit?fit():viewport()).observe(svg);
+    svg.addEventListener('wheel',e=>{
+      e.preventDefault();
+      scale(e.deltaY>0?.88:1/.88,point(e));
+    },{passive:false});
+    svg.onpointerleave=()=>{hover=null;showSignals();};
   }
   function place(p) {
     $('part-'+p.id).setAttribute('transform',`translate(${p.x} ${p.y})`);
@@ -344,12 +340,15 @@
     syncPanels();
     syncBuses();
     $('boardClock').textContent='STC-Y5　/　'+model.hz/1e6+' MHz　/　1T';
-    $('busLegend').hidden=!parts.some(isBus);
+    for(const c of model.chips) c.pkg??='LQFP44';
+    lock=hover=null;
     setTrace(isBus(selected) || (parts.some(isBus) && !model.links.length) ? 'i2c' : 'uart');
-    silk();
+
     $('devices').innerHTML = parts.map(p=>`<g id="part-${p.id}" data-part="${p.id}" tabindex="0" role="button" aria-label="${p.id} ${names[p.type]}">${art(p)}</g>`).join('');
     parts.forEach(place);
     routes();
+    if(current!==model){current=model;autoFit=true;}
+    if(autoFit) fit();
     $('chipList').innerHTML = model.chips.map(c=>`<button data-debug="${c.id}"><b>${c.id}</b> ${deviceName(c)} <span id="reg-${c.id}"></span></button>`).join('');
     $('chipCount').textContent = model.chips.length;
     $('linkList').innerHTML = model.links.map((l,i)=>`<div class="pcb-row"><span>${l.from.id}.TX → ${l.to.id}.RX</span><small id="count-${i}"></small><button data-unlink="${i}" title="断开">×</button></div>`).join('');
@@ -375,25 +374,39 @@
       row.append(label,el);
       cfg.append(row);
     }
-    if (p.type==='chip') field('UART 波特率',baudRates,p.baud,v=>p.baud=Number(v));
+    if (p.type==='chip') {
+      field('芯片封装',Object.keys(sheet.numbers),p.pkg,v=>{
+        const invalid=nets.filter(n=>n.c===p&&!sheet.number({pkg:v},n.name));
+        if(invalid.length) return hint(v+' 未引出 '+invalid.map(n=>n.name).join('、')+'，请先改接');
+        p.pkg=v;
+        hint(p.id+' · '+v+' · 引脚编号已更新');
+      });
+      field('UART 波特率',baudRates,p.baud,v=>p.baud=Number(v));
+    }
     else {
       field('所属芯片',model.chips.map(c=>c.id),p.owner.id,v=>{
         if(panel.supported(p) && parts.some(q=>q.type===p.type && q.owner===byId(v))) return hint('目标芯片已连接同类器件');
         if(p.type==='pad') panel.release(p.owner);
         if (isBus(p) && byId(v).bus?.devices.has(p.addr)) return hint('目标芯片的该地址已被占用');
+        if(!isBus(p)&&sheet.signals(p).some(([name])=>!sheet.number(byId(v),name)))
+          return hint('目标芯片封装缺少所需引脚，请先改接');
         p.owner=byId(v);
         updateKeys();
       });
       if (isBus(p)) busFields(p,field,cfg);
-      else if (p.type==='lcd') cfg.append('ST7920 图形模式 · CS P4.2 / SID P4.1 / SCLK P3.7');
+      else if (p.type==='lcd'){
+        const gpio=Object.keys(sheet.terminals(p.owner)).filter(name=>name.startsWith('P')).sort();
+        for(const [name,label] of sheet.signals(p)) field(label,gpio,name,v=>rewire(p,label,v));
+      }
       else if (p.type==='pad') cfg.append('行 P3.5 / P3.6 · 列 P3.4 / P3.3 / P3.2 · 空格 P3.3');
-      else if (p.type!=='key') field('端口',[0,1,2,3,4].map(i=>'P'+i),'P'+p.port,v=>p.port=Number(v[1]));
+      else if (p.type!=='key') field('端口',(p.owner.pkg==='PDIP40'?[0,1,2,3]:[0,1,2,3,4]).map(i=>'P'+i),'P'+p.port,v=>p.port=Number(v[1]));
       else cfg.append('P3.2 · 点击锁定低电平，再点释放');
     }
     $('removePart').disabled = p.type==='chip' && model.chips.length===1;
     $('enterChip').textContent = '调试 '+node(p).id+' ↗';
   }
   function refresh() {
+    showSignals();
     $('boardTime').textContent = (model.time*1000/model.hz).toFixed(4) + ' ms';
     for (const p of parts) {
       if (p.type === 'chip') {
@@ -483,6 +496,7 @@
     if (p.type==='chip') enter(p);
     if (p.type==='key') {
       p.down=!p.down;
+      $('part-'+p.id).innerHTML=art(p);
       updateKeys();
       hint(p.id+(p.down?' 已按下 · ':' 已释放 · ')+p.owner.id+'.P3.2');
       refresh();
@@ -506,7 +520,7 @@
     if(held.has(id)) return;
     held.set(id,{p,code});
     p.owner.cpu.peripheral.press(code,true);
-    if(!running) panel.paint(p);
+    if(!running){panel.paint(p);showSignals();}
   }
   function release(id){
     const key=held.get(id);
@@ -516,6 +530,7 @@
       key.p.owner.cpu.peripheral?.press(key.code,false);
   }
   function bind() {
+    bindSheet();
     window.addEventListener('blur',releaseKeys);
     document.addEventListener('keyup',e=>release(e.code));
     document.addEventListener('keydown',e=>{
@@ -576,7 +591,29 @@
       }
       if (!e.isPrimary) return;
       const group=e.target.closest('[data-part]');
-      if (!group || e.button!==0) { pending=null;hint(label);return; }
+      if(e.button===1 || (!group && !e.target.closest('[data-net]') && e.button===0)){
+        e.preventDefault();
+        lock=hover=pending=null;
+        showSignals();hint(label);
+        pan={x:e.clientX,y:e.clientY,cx,cy};
+        $('pcb').setPointerCapture(e.pointerId);
+        return;
+      }
+      if(e.button!==0) return;
+      const pin=e.target.closest('[data-terminal]');
+      if(pin && lock?.p && (lock.p.type==='lcd'||isBus(lock.p)) && group.dataset.part===lock.c.id){
+        stop();rewire(lock.p,lock.label,pin.dataset.terminal);
+        build();return;
+      }
+      const signal=inspect(e.target);
+      if(signal && !e.target.closest('[data-pad]')){
+        const wire=e.target.closest('[data-net]');
+        lock=wire?signal:{...signal,p:null};
+        select(wire&&signal.p.type!=='chip'?signal.p:signal.c);
+        if(lock.p&&(lock.p.type==='lcd'||isBus(lock.p))) hint('点击同一芯片的 GPIO 改接 '+lock.label+' · 点击空白处取消');
+        showSignals();return;
+      }
+      if(!group) return;
       const p=byId(group.dataset.part);
       const input=e.target.closest('[data-input]');
       if (input) {
@@ -600,25 +637,30 @@
       $('pcb').setPointerCapture(e.pointerId);
     };
     $('pcb').onpointermove=e=>{
-      if(!drag) return;
+      if(pan){
+        cx=pan.cx-(e.clientX-pan.x)/zoom;
+        cy=pan.cy-(e.clientY-pan.y)/zoom;
+        autoFit=false;viewport();return;
+      }
+      if(!drag){hover=inspect(e.target);showSignals();return;}
       const at=point(e), dx=at.x-drag.at.x, dy=at.y-drag.at.y, p=drag.p;
       if(!drag.moved && Math.hypot(dx,dy)<5) return;
       drag.moved=true;
-      const [w,h]=size[p.type];
-      const left=p.x<=480;
-      p.x=Math.min(960-w,Math.max(w,Math.round(drag.x+dx)));
-      p.y=Math.min(height-h,Math.max(h,Math.round(drag.y+dy)));
-      if(p.type==='chip' && left!==(p.x<=480)) $('part-'+p.id).innerHTML=art(p);
+      autoFit=false;
+      const snap=v=>Math.max(-100000,Math.min(100000,Math.round(v/10)*10));
+      p.x=snap(drag.x+dx);p.y=snap(drag.y+dy);
       place(p);routes();
     };
     $('pcb').onpointerup=e=>{
       if (!e.isPrimary) return;
+      pan=null;
       const d=drag;
       drag=null;
       if(d && !d.moved) activate(d.p);
+      else if(d) build();
       else refresh();
     };
-    $('pcb').onpointercancel=()=>{drag=null;};
+    $('pcb').onpointercancel=()=>{pan=drag=null;};
     $('pcb').onkeydown=e=>{
       if(e.key==='Enter' || e.key===' ') {
         const button=e.target.closest('[data-key]');
@@ -639,12 +681,17 @@
       if (p.type==='chip' && parts.some(q=>q.owner===p && (isBus(q)||panel.supported(q)))) {
         hint('请先移除或转接该芯片的总线模块或按键板器件'); return;
       }
+      if(p.type==='chip'){
+        const target=model.chips.find(c=>c!==p);
+        if(parts.some(q=>q.owner===p && sheet.signals(q).some(([name])=>!sheet.number(target,name))))
+          return hint('剩余芯片封装缺少所需引脚，请先转接外设');
+      }
       stop();releaseKeys();pending=null;
       parts=parts.filter(x=>x!==p);
       if (p.type==='chip') model.remove(p);
       selected=model.chips[0];
       for(const q of parts) if(q.owner===p) q.owner=selected;
-      height=Math.max(548,...parts.map(q=>q.y+size[q.type][1]+12));
+
       updateKeys();build();hint(label);
     };
     $('projectSave').onclick=save;
@@ -673,21 +720,24 @@
       attach(p,addr);
     }
     const [w,h]=size[type];
+    const base=node(selected), side=(base.mirror?-1:1)*(isBus(p)||type==='led'?-1:1);
     let x,y;
-    outer: for(y=h+15;;y+=30) for(x=w+20;x<950-w;x+=30) {
-      if (parts.every(q=>Math.abs(q.x-x)>w+size[q.type][0] ||
-          Math.abs(q.y-y)>h+size[q.type][1])) break outer;
+    outer: for(let r=0;;r++) for(const dy of [r,-r]) for(const dir of [side,-side]){
+      x=base.x+dir*Math.ceil((240+w)/10)*10;
+      y=base.y+dy*20;
+      if(parts.every(q=>Math.abs(q.x-x)>w+size[q.type][0]+48 ||
+          Math.abs(q.y-y)>h+size[q.type][1]+24)) break outer;
     }
     Object.assign(p,{id,type,x,y});
-    height=Math.max(height,y+h+15);
+
     parts.push(p);
     selected=p;
     build();
-    $('part-'+id).scrollIntoView({block:'nearest'});
+    fit();
     hint(type==='chip'?id+' 已载入回传程序，点击芯片可修改':id+' 已连接至 '+p.owner.id+'，可在属性中改接');
   }
   function save() {
-    const project={version:1,hz:model.hz,speed:$('boardSpeed').value,parts:parts.map(p=>({id:p.id,type:p.type,x:p.x,y:p.y,
+    const project={version:1,layout:'schematic',hz:model.hz,speed:$('boardSpeed').value,parts:parts.map(p=>({pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
       source:p.source,deviceName:p.type==='chip'?deviceName(p):undefined,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,down:p.down,addr:p.addr,
       scl:p.bus?.scl,sda:p.bus?.sda,inputs:p.device?.inputs,memory:p.device?.memory && Array.from(p.device.memory)})),
       links:model.links.map(l=>[l.from.id,l.to.id])};
@@ -704,17 +754,22 @@
     for(const part of data.parts) {
       const {id,type,x,y,baud,loaded,source}=part;
       if (typeof type!=='string' || !Object.hasOwn(names,type) || typeof id!=='string' || !new RegExp('^'+prefix[type]+'[1-9][0-9]*$').test(id) ||
-          ids.has(id) || !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>960 || y<0 || y>100000) throw new Error('器件参数错误');
+          ids.has(id) || !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>100000 || Math.abs(y)>100000) throw new Error('器件参数错误');
       let p={};
       if(type==='chip') {
         if(typeof source!=='string') STC.linker.validate(source);
         if(loaded!==null && typeof loaded!=='string') STC.linker.validate(loaded);
         if(!baudRates.includes(baud)) throw new Error('芯片参数错误');
         p=next.add(id,loaded || '');
+        p.pkg=part.pkg??'LQFP44';
+        if(typeof p.pkg!=='string'||!Object.hasOwn(sheet.numbers,p.pkg)) throw Error('未知芯片封装');
+        p.mirror=part.mirror===true;
         Object.assign(p,{baud,device:part.deviceName,source:STC.linker.same(source,loaded)?loaded:source,loaded,activeFile:part.activeFile,fileName:typeof part.fileName==='string'?part.fileName:undefined});
         if(part.scl!==undefined) p.bus=new Bus(p,part.scl,part.sda);
       }
-      ids.set(id,Object.assign(p,{id,type,x,y}));
+      // Older projects used much shorter chip drawings. Expand spacing around them.
+      const old=data.layout!=='schematic';
+      ids.set(id,Object.assign(p,{id,type,x:old?Math.round(x*1.5):x,y:old?Math.round(y*2.2):y}));
     }
     if(!next.chips.length) throw new Error('工程至少需要一个芯片');
     for(const part of data.parts) if(part.type!=='chip') {
@@ -735,14 +790,25 @@
           p.device.inputs=inputs;
         }
       } else if(panel.supported(part)){
+        if(part.type==='lcd' && part.lines!==undefined){
+          const lines=part.lines;
+          if(!lines || Object.keys(lines).length!==3 || new Set(Object.values(lines)).size!==3 ||
+            Object.keys(STC.trainer.defaultLCD).some(k=>typeof lines[k]!=='string'||!lines[k].startsWith('P')||!sheet.number(owner,lines[k])))
+            throw Error('LCD 引脚无效');
+          ids.get(part.id).lines=lines;
+        }
         if([...ids.values()].some(other=>other.type===part.type && other.owner===owner)) throw Error('同一芯片的器件重复');
       } else if(part.type!=='key' && ![0,1,2,3,4].includes(part.port)) throw new Error('外设端口无效');
       Object.assign(ids.get(part.id),{owner,port:part.port,down:!!part.down});
     }
+    for(const p of ids.values()) if(p.owner){
+      const missing=sheet.signals(p).find(([name])=>!sheet.number(p.owner,name));
+      if(missing) throw Error(p.owner.pkg+' 未引出 '+missing[0]+'，无法连接 '+p.id);
+    }
     for(const [a,b] of data.links) next.connect(ids.get(a),ids.get(b));
     $('boardSpeed').value=['120','600','2400','12000','auto'].includes(data.speed)?data.speed:'600';
     stop();model=next;parts=[...ids.values()];selected=model.chips[0];pending=null;
-    height=Math.max(548,...parts.map(q=>q.y+size[q.type][1]+12));
+
     updateKeys();build();hint('已打开工程 · 从复位开始');
   }
   function init() {

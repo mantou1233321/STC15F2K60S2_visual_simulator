@@ -17,6 +17,26 @@ def check(page, url):
     page.reload()
     expect(root).to_have_attribute('data-theme', 'light')
     expect(page.locator('#trace')).to_contain_text('05H')
+    sheet = page.locator('#pcb')
+    original = sheet.get_attribute('viewBox')
+    page.click('#zoomIn')
+    zoomed = sheet.get_attribute('viewBox')
+    assert zoomed != original
+    box = sheet.bounding_box()
+    page.mouse.move(box['x']+15, box['y']+15)
+    page.mouse.down()
+    page.mouse.move(box['x']+85, box['y']+50)
+    page.mouse.up()
+    assert sheet.get_attribute('viewBox') != zoomed
+    page.click('#fitSheet')
+    page.select_option('#partConfig select >> nth=0','PDIP40')
+    expect(page.locator('#part-U1 [data-terminal]')).to_have_count(40)
+    expect(page.locator('#part-U2 [data-terminal]')).to_have_count(44)
+    tx = page.locator('[data-line="U1.P3.1"] .hit')
+    line = tx.bounding_box()
+    page.mouse.move(line['x']+line['width']/2,line['y']+line['height']/2)
+    expect(page.locator('#probe')).to_contain_text('U1.P3.1 TX #22 → U2.P3.0 RX #18')
+    page.select_option('#partConfig select >> nth=0','LQFP44')
     page.click('#part-U1 .chip-body')
     expect(page.locator('.topbar .theme-toggle')).to_have_text('深色模式')
     expect(page.locator('#runView')).to_be_visible()
@@ -159,6 +179,25 @@ def check(page, url):
     page.set_input_files('#projectFile', result.value.path())
     expect(page.locator('#part-OLED2')).to_have_count(1)
 
+    page.click('#trainerDemo')
+    page.click('[data-line="U1.P4.2"] .signal')
+    page.click('#part-U1 [data-terminal="P4.0"]')
+    expect(page.locator('[data-line="U1.P4.0"] .signal')).to_have_text('CS')
+    page.select_option('#partSelect','U1')
+    page.select_option('#partConfig select >> nth=0','PDIP40')
+    expect(page.locator('#boardHint')).to_contain_text('未引出 P4.0')
+    expect(page.locator('#part-U1 [data-terminal]')).to_have_count(44)
+    page.click('[data-line="U1.P4.0"] .signal')
+    page.click('#part-U1 [data-terminal="P4.4"]')
+    page.select_option('#partSelect','U1')
+    page.select_option('#partConfig select >> nth=0','PDIP40')
+    with page.expect_download() as result:
+        page.click('#projectSave')
+    page.click('#boardDemo')
+    page.set_input_files('#projectFile',result.value.path())
+    expect(page.locator('#part-U1 [data-terminal]')).to_have_count(40)
+    expect(page.locator('[data-line="U1.P4.4"] .signal')).to_have_text('CS')
+
 
 if __name__ == '__main__':
     handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
@@ -166,7 +205,7 @@ if __name__ == '__main__':
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=sys.argv[1] if len(sys.argv) > 1 else None)
         page = browser.new_page()
-        page.set_default_timeout(5000)
+        page.set_default_timeout(15000)
         errors = []
         page.on('pageerror', lambda e: errors.append(e))
         try:

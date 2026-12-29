@@ -2,6 +2,7 @@
 (function(STC){
   'use strict';
   const P2=0xa0,P3=0xb0,P4=0xc0;
+  const defaultLCD={SID:'P4.1',CS:'P4.2',SCLK:'P3.7'};
   const keys={Enter:[32,16],ArrowUp:[32,8],Escape:[32,4],ArrowLeft:[64,16],
     ArrowDown:[64,8],ArrowRight:[64,4],Space:[0,8]};
   const bcd=v=>(Math.floor(v/10)<<4)|(v%10);
@@ -10,6 +11,7 @@
     constructor(cpu,hz){
       this.cpu=cpu;
       this.hasLCD=true;
+      this.connectLCD();
       this.hz=hz;
       this.keys=new Map();
       this.screen=new Uint8Array(1024);
@@ -23,6 +25,15 @@
       this.command=this.count=this.val=0;
       this.sounding=0;
       this.lcdRow=this.lcdColumn=0;
+    }
+    connectLCD(lines=defaultLCD){
+      if(this.lines===lines) return;
+      this.lines=lines;
+      this.bits=this.serial=0;
+      const pin=name=>({addr:STC.chip.sfrByName[name.slice(0,2)].addr,mask:1<<Number(name[3])});
+      this.cs=pin(lines.CS);
+      this.sid=pin(lines.SID);
+      this.sclk=pin(lines.SCLK);
     }
     press(code,down){
       if(!Object.hasOwn(keys,code)) return;
@@ -69,21 +80,20 @@
     }
     write(addr,old,v){
       const s=this.cpu.sfr;
-      if(addr===P3){
-        if((old^v)&96) this.scan();
-        if(this.hasLCD && !(old&128) && (v&128) && (s[P4]&4)){
-          this.serial=(this.serial<<1)|((s[P4]>>1)&1);
-          if(++this.bits===24){
-            const sync=this.serial>>>16;
-            if(sync===248 || sync===250) this.lcd(((this.serial>>>8)&240)|((this.serial>>>4)&15),sync===250);
-            this.serial=this.bits=0;
-          }
+      if(addr===P3 && ((old^v)&96)) this.scan();
+      if(!this.hasLCD) return;
+      const {cs,sid,sclk}=this;
+      if(addr===cs.addr && !(v&cs.mask)) this.bits=this.serial=0;
+      if(addr===sclk.addr && !(old&sclk.mask) && (v&sclk.mask) && (s[cs.addr]&cs.mask)){
+        this.serial=(this.serial<<1)|Number(!!(s[sid.addr]&sid.mask));
+        if(++this.bits===24){
+          const sync=this.serial>>>16;
+          if(sync===248 || sync===250) this.lcd(((this.serial>>>8)&240)|((this.serial>>>4)&15),sync===250);
+          this.serial=this.bits=0;
         }
       }
-      if(!this.hasLCD) return;
       if(addr===0x90 && ((old^v)&64)) this.sounding=this.cpu.cycles+this.hz/20;
       if(addr===P4){
-        if(!(v&4)) this.bits=this.serial=0;
         if((old^v)&16){
           this.cpu.rtcLow=0;
           this.count=this.command=this.val=0;
@@ -112,5 +122,5 @@
     cpu.keyLow=cpu.rtcLow=0;
     cpu.peripheral=enabled?new Trainer(cpu,hz):null;
   }
-  STC.trainer={Trainer,attach,keys};
+  STC.trainer={Trainer,attach,keys,defaultLCD};
 })(STC);

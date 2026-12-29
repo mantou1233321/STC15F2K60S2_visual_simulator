@@ -448,18 +448,42 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 .pcb-work section { background:var(--panel); border:1px solid var(--line); border-radius:5px; overflow:hidden; }
 .pcb-caption,.pcb-foot { padding:11px 16px; font-size:12px; color:var(--muted); }
 .pcb-caption b { color:var(--text); font-size:14px; margin-right:8px; white-space:nowrap; }
-.pcb-scroll { background:radial-gradient(var(--line) 1px,transparent 1.2px) 0 0/16px 16px,var(--panel); border-block:1px solid var(--line); padding:16px 22px; overflow:auto; max-height:76vh; }
-#pcb { display:block; width:100%; min-width:720px; max-width:1100px; margin:auto; user-select:none; font:13px var(--mono); text-anchor:middle; fill:#c0e0d5; }
-#pcb [data-part] { cursor:pointer; touch-action:none; }
-#pcb .outline { fill:#092f2c; fill-opacity:.45; stroke:#8fbcb0; stroke-width:1.5; }
-#pcb [data-part]:hover .outline,#pcb .chosen .outline { stroke:#a4fdda; stroke-width:2.5; }
-#pcb .pad:hover circle+circle { fill:#ffcc75; }
-#pcb .pad-name { fill:#ffda96; font-weight:bold; }
-#pcb .chip-id { fill:#fff; font-size:23px; font-weight:bold; }
-#pcb .chip-model { font-weight:600; fill:#e5ecef; font-size:15px; }
-#pcb .chip-clock { fill:#9ab4ba; font-size:12px; letter-spacing:1px; }
-#pcb .board-name { fill:#b1d2c7; font-weight:bold; font-size:16px; letter-spacing:2px; }
-#pcb .silk-tag { fill:#e0f4e4; font-size:14px; }
+.pcb-scroll { border-block:1px solid var(--line); overflow:hidden; }
+#pcb {
+  --paper:#202222; --minor:#2b2e2d; --major:#393e3c; --symbol:#292c2d;
+  --ink:#ededdf; --edge:#ddc895; --ref:#93d7ff; --wire:#55d1a5; --low:#81a8e4; --focus:#ffc14d;
+  background:var(--paper); color:var(--ink); fill:var(--ink); display:block; width:100%;
+  height:clamp(430px,65vh,840px); font:14px var(--mono); text-anchor:middle; cursor:grab; user-select:none; touch-action:none;
+}
+:root[data-theme="light"] #pcb {
+  --paper:#f8f8ed; --minor:#e5e6da; --major:#cdd0c4; --symbol:#fff8d8;
+  --ink:#242931; --edge:#773f35; --ref:#204580; --wire:#087c53; --low:#3965ac; --focus:#c04e12;
+}
+#pcb:active {cursor:grabbing}
+#pcb .minor,#pcb .major {stroke:var(--minor);stroke-width:1.25;fill:none}
+#pcb .major {stroke:var(--major);stroke-width:1.7}
+#pcb [data-part] {cursor:pointer}
+#pcb .outline {fill:var(--symbol);stroke:var(--edge);stroke-width:1.6}
+#pcb [data-part]:hover .outline,#pcb .chosen .outline {stroke:var(--ref);stroke-width:2}
+#pcb .keycap {fill:var(--paper);stroke:var(--edge)}
+#pcb .lead {stroke:var(--edge);fill:none;stroke-width:1.5}
+#pcb .ref,#pcb .pkg {fill:var(--ref);font:bold 16px var(--mono)}
+#pcb .pin-no {font-size:12px;fill:var(--edge)}
+#pcb .contact {fill:var(--edge)}
+#pcb .signal {fill:var(--ink);stroke:var(--paper);paint-order:stroke;stroke-width:3px;font-size:13px}
+#pcb [data-net] {cursor:crosshair;color:var(--wire)}
+#pcb [data-level="0"] {color:var(--low)}
+#pcb [data-level="Z"] {color:#a391b7;stroke-dasharray:5 3}
+#pcb .trace {stroke:currentColor;stroke-width:2}
+#pcb .hit {stroke:transparent;stroke-width:10;pointer-events:stroke}
+#pcb .active .trace {stroke:var(--focus);stroke-width:4}
+#pcb [data-terminal]:hover text,#pcb [data-terminal]:hover circle {fill:var(--focus);font-weight:bold}
+#zoomLevel {font:13px var(--mono);min-width:4ch;text-align:center}
+#boardHint {min-width:0;overflow-wrap:anywhere}
+#board .pcb-caption {flex-wrap:wrap}
+#board .pcb-caption button {white-space:nowrap}
+#board .pcb-foot {flex-wrap:wrap;gap:6px}
+#board #probe {color:var(--text);overflow-wrap:anywhere}
 .pcb-foot { gap:22px; font:12px var(--mono); }
 .pcb-foot span:first-child {color:var(--warn)}
 .pcb-foot span:nth-child(2) {color:var(--accent2)}
@@ -490,7 +514,7 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
   .pcb-work {grid-template-columns:minmax(0,1fr)}
   .pcb-side {display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr))}
   .pcb-head,.pcb-tools,.pcb-work {padding:10px}
-  .pcb-scroll {padding:8px}
+
 }
 #board [data-add=oled] { grid-column:1/-1; color:var(--accent); border-color:var(--accent); }
 #board #oledDemo { color:var(--accent); }
@@ -557,7 +581,7 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 .import-row {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 
 #pcb [data-key] { cursor:pointer; touch-action:none; }
-#pcb [data-key]:hover .keycap, #pcb [data-key]:focus .keycap { stroke:white; }
+#pcb [data-key]:hover .keycap, #pcb [data-key]:focus .keycap { stroke:var(--ref); }
 #pcb [data-key].held .keycap { fill:#f8c767; stroke:#fff7cb; }
 #pcb [data-key].held text { fill:#202020; }
 #pcb .lcd-pixels { shape-rendering:crispEdges; }

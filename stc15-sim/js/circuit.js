@@ -86,7 +86,10 @@ END`;
       if (c.tx) this.abort(c);
       c.cpu.reset();
       STC.trainer.attach(c.cpu,c.trainer,this.hz);
-      if(c.cpu.peripheral) c.cpu.peripheral.hasLCD=c.hasLCD;
+      if(c.cpu.peripheral) {
+        c.cpu.peripheral.hasLCD=c.hasLCD;
+        c.cpu.peripheral.connectLCD(c.lcdPins);
+      }
       c.cpu.externalLow = new Uint8Array(256);
       if (c.pressed) c.cpu.externalLow[P3] = 4;
       c.pins.reset(c.cpu);
