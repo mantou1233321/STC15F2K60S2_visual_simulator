@@ -467,3 +467,9 @@ code { font-family: var(--mono); background: #262626; padding: 0 3px; border-rad
   .pcb-head,.pcb-tools,.pcb-work {padding:10px}
   .pcb-scroll {padding:8px}
 }
+#board [data-add=oled] { grid-column:1/-1; color:#93ddff; border-color:#386582; }
+#board #oledDemo { color:#9ee5ff; }
+#busLegend { color:#b7c7ff; }
+#pcb .oled-pixels { shape-rendering:crispEdges; }
+#i2cStatus { color:#a2e7ff; font:12px/1.5 var(--mono); }
+#eepromBytes { max-height:165px; overflow:auto; font:12px/1.5 var(--mono); }

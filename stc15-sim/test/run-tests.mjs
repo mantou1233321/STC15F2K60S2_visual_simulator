@@ -46,6 +46,97 @@ function cpuOf(src, entry) {
 }
 function stepN(cpu, n) { for (let i = 0; i < n; i++) cpu.step(); }
 
+// Exercise slave devices through SDA and SCL transitions, including the ninth clock.
+function wireBus() {
+  const b=new STC.Circuit();
+  const c=b.add('U1','SJMP $');
+  const bus=c.bus=new STC.i2c.Bus(c,'P1.0','P1.1');
+  function line(pin,value) { c.cpu.writeBit(pin,value); bus.sample(); }
+  const sda=v=>line(0x91,v), scl=v=>line(0x90,v);
+  function start() { sda(1); scl(1); sda(0); scl(0); }
+  function stop() { sda(0); scl(1); sda(1); }
+  function send(value) {
+    for (let i=7;i>=0;i--) { sda((value>>i)&1); scl(1); scl(0); }
+    sda(1); scl(1);
+    const ack=!c.cpu.readBit(0x91);
+    scl(0);
+    return ack;
+  }
+  function read(more) {
+    let value=0;
+    sda(1);
+    for(let i=0;i<8;i++) { scl(1); value=value*2+c.cpu.readBit(0x91); scl(0); }
+    sda(more?0:1); scl(1); scl(0); sda(1);
+    return value;
+  }
+  function write(...values) {
+    start();
+    for (const value of values) ok(send(value),'NACK '+hx(value));
+    stop();
+  }
+  return {b,c,bus,start,stop,send,read,write};
+}
+
+test('I²C：地址不符与 OLED 读请求 NACK，SDA 在 ACK 后释放',()=>{
+  const {bus,c,start,stop,send}=wireBus();
+  bus.devices.set(60,new STC.i2c.types.oled());
+  for (const addr of [0x7a,0x79,0x78]) {
+    start(); eq(send(addr),addr===0x78); eq(c.cpu.readBit(0x91),1); stop();
+  }
+});
+
+test('SSD1306：页定位、显示开关、镜像和反显',()=>{
+  const {bus,write}=wireBus(), d=new STC.i2c.types.oled();
+  bus.devices.set(61,d);
+  write(0x7a,0,0xb2,0x11,0x05);
+  write(0x7a,64,0x80);
+  eq(d.ram[277],128); eq(d.pixel(21,23),false);
+  write(0x7a,0,0xaf); eq(d.pixel(21,23),true);
+  write(0x7a,0,0xa0,0xc0); eq(d.pixel(106,40),true);
+  write(0x7a,0,0xa7); eq(d.pixel(106,40),false);
+  write(0x7a,0,0xa5); eq(d.pixel(106,40),true);
+  write(0x7a,0,0xae); eq(d.pixel(106,40),false);
+});
+
+test('SSD1306：水平与垂直寻址、命令续传、地址窗口回绕',()=>{
+  const {bus,write}=wireBus(), d=new STC.i2c.types.oled();
+  bus.devices.set(60,d);
+  for(const mode of [0,1]) {
+    write(0x78,0x80,0x20,0,mode,0x21,0,1,0x22,0,1);
+    write(0x78,64,1,2,3,4,5);
+    eq([d.ram[0],d.ram[1],d.ram[128],d.ram[129]],mode?[5,3,2,4]:[5,2,3,4]);
+  }
+});
+
+test('AT24C02：8 字节页回绕、复位保存、重复起始和连续读',()=>{
+  const {bus,b,start,stop,send,read,write}=wireBus(), d=new STC.i2c.types.eeprom();
+  bus.devices.set(0x50,d);
+  write(0xa0,7,0x12,0xab,0xcd);
+  eq(d.memory[7],0x12); eq(d.memory[8],255);
+  b.reset();
+  start();ok(send(0xa0));ok(send(0));start();ok(send(0xa1));
+  eq([read(true),read(false)],[0xab,0xcd]);stop();
+});
+
+test('PCF8574：端口锁存和外部开关共同控制读回电平',()=>{
+  const {bus,start,stop,send,read,write}=wireBus(),d=new STC.i2c.types.pcf();
+  bus.devices.set(32,d);
+  write(64,0xf3); d.inputs=0x3f;
+  start();ok(send(65));eq(read(false),0x33);stop();
+});
+
+test('OLED 示例：CPU 逐指令通过 I²C 驱动屏幕，切换输入后末页和 P2 同步更新',()=>{
+  const b=new STC.Circuit(), c=b.add('U1',STC.oledDemo);
+  const bus=c.bus=new STC.i2c.Bus(c,'P1.0','P1.1');
+  const d=new STC.i2c.types.oled(),p=new STC.i2c.types.pcf();
+  bus.devices.set(60,d);bus.devices.set(32,p);
+  b.advance(220000);
+  ok(d.pixel(6,6)); eq(d.ram[896],126);
+  p.inputs=0x7f;b.advance(65000);
+  eq([c.cpu.sfr[160],d.ram[896],d.ram[912]],[127,66,126]);
+  b.reset();eq(d.on,false);eq(bus.history.length,0);
+});
+
 function pair() {
   const board = new STC.Circuit();
   const a = board.add('U1', STC.boardPrograms.sender), b = board.add('U2');

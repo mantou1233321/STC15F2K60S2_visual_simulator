@@ -60,6 +60,24 @@ def check(page, url):
     expect(page.locator('#linkList')).to_contain_text('U3.RX')
 
 
+    page.click('#oledDemo')
+    expect(page.locator('#trace')).to_contain_text('0x3C')
+    assert 'M0 58H14' in page.get_attribute('#screen-OLED1', 'd')
+    page.click('[data-input="7"]')
+    page.click('#boardRun')
+    page.wait_for_function("!document.querySelector('#screen-OLED1').getAttribute('d').includes('M0 58H14')")
+    page.click('#boardRun')
+    page.click('[data-add="eeprom"]')
+    expect(page.locator('#eepromBytes')).to_contain_text('00  FF FF')
+    page.click('[data-add="oled"]')
+    assert page.input_value('#partConfig select >> nth=1') == '0x3D'
+    with page.expect_download() as result:
+        page.click('#projectSave')
+    page.click('#boardDemo')
+    page.set_input_files('#projectFile', result.value.path())
+    expect(page.locator('#part-OLED2')).to_have_count(1)
+
+
 if __name__ == '__main__':
     handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_playwright() as p:

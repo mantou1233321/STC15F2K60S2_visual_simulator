@@ -23,6 +23,7 @@
     <select id="boardSpeed" aria-label="仿真步长"><option value="120">10 µs / 帧</option><option value="600" selected>50 µs / 帧</option><option value="2400">200 µs / 帧</option><option value="12000">1 ms / 帧</option></select>
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
+    <button id="oledDemo">OLED 示例</button>
     <button id="boardDemo">双机示例</button>
   </div>
   <div class="pcb-work">
@@ -40,17 +41,19 @@
             <g id="silk"></g><g id="nets" fill="none"></g><g id="devices"></g>
           </svg>
         </div>
-        <div class="pcb-foot"><span>●　UART 1</span><span>●　GPIO</span><span>STC-Y5　/　12 MHz　/　1T</span></div>
+        <div class="pcb-foot"><span>●　UART 1</span><span>●　GPIO</span><span id="busLegend" hidden>●　SCL / SDA</span><span>STC-Y5　/　12 MHz　/　1T</span></div>
       </section>
       <section class="pcb-log">
-        <div class="pcb-caption"><b>串口监视器</b><span>虚拟 UART · 8N1</span><div class="pcb-spacer"></div><button id="clearTrace">清空</button></div>
-        <div class="pcb-console"><table><thead><tr><th>时间 / ms</th><th>发送</th><th>接收</th><th>HEX</th><th>十进制</th><th>状态</th></tr></thead><tbody id="trace"></tbody></table></div>
+        <div class="pcb-caption"><b>总线监视器</b><select id="traceMode" aria-label="监视协议"><option value="uart">UART · 8N1</option><option value="i2c">I²C · 7 位地址</option></select><div class="pcb-spacer"></div><button id="clearTrace">清空</button></div>
+        <div class="pcb-console"><table><thead id="traceHead"><tr><th>时间 / ms</th><th>发送</th><th>接收</th><th>HEX</th><th>十进制</th><th>状态</th></tr></thead><tbody id="trace"></tbody></table></div>
       </section>
     </div>
     <aside class="pcb-side">
       <section>
         <h2>器件库</h2>
-        <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 开关</button></div>
+        <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 开关</button>
+          <button data-add="oled">＋ 0.96″ OLED · SSD1306</button>
+          <button data-add="pcf">＋ PCF8574</button><button data-add="eeprom">＋ AT24C02</button></div>
       </section>
       <section>
         <h2>芯片实例 <small id="chipCount"></small></h2>
@@ -358,6 +361,8 @@
 <script src="js/pins.js"></script>
 <script src="js/pin-view.js"></script>
 <script src="js/circuit.js"></script>
+<script src="js/i2c.js"></script>
+<script src="js/oled-demo.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
 <script src="js/board.js"></script>

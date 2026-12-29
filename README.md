@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 78 unit + 160 browser](https://img.shields.io/badge/tests-78%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 84 unit + 160 browser](https://img.shields.io/badge/tests-84%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -18,6 +18,10 @@
 ![双机 UART 仿真工作台](stc15-sim/docs/board.png)
 
 **[PCB 工作台操作说明](stc15-sim/docs/board.md)** · 拖动芯片和外设，点击芯片进入原有调试器。板级支持多芯片 UART1 互联、LED 灯组、数码管和开关。采用数字逻辑模型，波特率在器件属性中设置。
+
+**[0.96 英寸 OLED 示例](stc15-sim/docs/board.md#i2c)** · 打开 PCB 工作台，点击「OLED 示例」和「运行」，拨动 PCF8574 开关即可观察 SSD1306 屏幕和 LED 联动。还可添加 AT24C02 存储器。
+
+![OLED 与 PCF8574 联动](stc15-sim/docs/oled.png)
 
 ## 功能
 
@@ -143,7 +147,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 78 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 84 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -303,7 +307,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 78 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 84 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 

@@ -95,6 +95,7 @@ END`;
       c.tx = null;
       c.rx = 0;
       c.epoch = this.time;
+      c.bus?.reset();
       this.schedule(c);
     }
     reset() {
@@ -102,6 +103,7 @@ END`;
       this.events = [];
       for (const c of this.chips) c.tx = null;
       for (const c of this.chips) this.resetChip(c);
+      for (const c of this.chips) if (c.bus) for (const device of c.bus.devices.values()) device.reset();
       for (const link of this.links) link.count = 0;
     }
     schedule(c) {
@@ -160,6 +162,7 @@ END`;
       const s = c.lastStep = c.cpu.step();
       for (const w of s.writes) {
         c.lastWrite[w.space][w.addr] = { ...w, step: c.cpu.steps };
+        if (c.bus && w.space === "sfr" && (w.addr === c.bus.clock.addr || w.addr === c.bus.data.addr)) c.bus.sample();
         if (w.space !== 'sfr' || w.addr !== SBUF) continue;
         // SBUF has separate hardware receive and transmit buffers at one address.
         c.cpu.sfr[SBUF] = c.rx;
