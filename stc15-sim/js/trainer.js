@@ -9,6 +9,7 @@
   class Trainer {
     constructor(cpu,hz){
       this.cpu=cpu;
+      this.hasLCD=true;
       this.hz=hz;
       this.keys=new Map();
       this.screen=new Uint8Array(1024);
@@ -70,7 +71,7 @@
       const s=this.cpu.sfr;
       if(addr===P3){
         if((old^v)&96) this.scan();
-        if(!(old&128) && (v&128) && (s[P4]&4)){
+        if(this.hasLCD && !(old&128) && (v&128) && (s[P4]&4)){
           this.serial=(this.serial<<1)|((s[P4]>>1)&1);
           if(++this.bits===24){
             const sync=this.serial>>>16;
@@ -79,6 +80,7 @@
           }
         }
       }
+      if(!this.hasLCD) return;
       if(addr===0x90 && ((old^v)&64)) this.sounding=this.cpu.cycles+this.hz/20;
       if(addr===P4){
         if(!(v&4)) this.bits=this.serial=0;
@@ -106,9 +108,9 @@
       }
     }
   }
-  function attach(cpu,asm){
+  function attach(cpu,enabled,hz){
     cpu.keyLow=cpu.rtcLow=0;
-    cpu.peripheral=asm?.trainer?new Trainer(cpu,asm.hz):null;
+    cpu.peripheral=enabled?new Trainer(cpu,hz):null;
   }
   STC.trainer={Trainer,attach,keys};
 })(STC);

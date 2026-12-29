@@ -22,7 +22,7 @@ def fixture(c51=False):
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('工程/test.uvprojx', target)
         z.writestr('工程/test.uvproj', target)
-        z.writestr('工程/src/entry.a51', 'USE EQU 1\n$INCLUDE (lib.a51)\nEND')
+        z.writestr('工程/src/entry.a51', 'USE EQU 1\r\n$INCLUDE (lib.a51)\nEND')
         z.writestr('工程/inc/lib.a51', 'IF USE\nCPL P1.0\nSJMP $-2\nENDIF')
         z.writestr('工程/build/test.hex', ':04000000B29080FC3E\n:00000001FF\n')
     return dict(name='test.zip', mimeType='application/zip', buffer=archive.getvalue())
@@ -34,9 +34,11 @@ def check(page, url):
     with page.expect_file_chooser() as picker:
         page.click('#quickKeil')
     picker.value.set_files(fixture())
-    expect(page.locator('#msgBox')).to_contain_text('与随包 HEX 一致')
-    expect(page.locator('#runStatus')).to_contain_text('运行中')
-    page.click('#btnRun')
+    expect(page.locator('#boardHint')).to_contain_text('与随包 HEX 一致')
+    expect(page.locator('#boardState')).to_have_text('运行中')
+    expect(page.locator('#part-LCD1')).to_have_count(0)
+    page.click('#part-U1 .chip-body')
+    expect(page.locator('#debugger [data-key],#debugger canvas')).to_have_count(0)
     assert page.evaluate('STC.ui.state.cpu.steps') > 0
     expect(page.locator('#pinClock')).to_have_value('11.0592')
     expect(page.locator('#sourceFiles button')).to_have_count(2)
@@ -49,6 +51,30 @@ def check(page, url):
     page.set_input_files('#keilArchive', dict(name='bad.zip',mimeType='application/zip',buffer=b'bad'))
     expect(page.locator('#msgBox')).to_contain_text('导入失败')
     assert page.evaluate('STC.ui.state.asm.codeBytes') == 4
+    page.click('#backBoard')
+    expect(page.locator('#boardState')).to_have_text('运行中')
+    page.select_option('#boardProfile','lcd')
+    page.set_input_files('#boardArchive',fixture())
+    expect(page.locator('#part-LCD1')).to_be_visible()
+    expect(page.locator('#part-KP1 [data-key]')).to_have_count(7)
+    page.click('#boardRun')
+    page.click('#part-U1 .chip-body')
+    assert page.evaluate('STC.ui.state.cpu.peripheral.hz')==11059200
+    page.click('#backBoard')
+    expect(page.locator('#boardState')).to_have_text('已暂停')
+    expect(page.locator('#reg-U1')).not_to_have_text('未载入修改')
+
+    # A bare program without board-specific symbols can read the preset's P3.3 key.
+    page.click('#trainerDemo')
+    expect(page.locator('#part-LCD1')).to_be_visible()
+    page.click('#part-U1 .chip-body')
+    page.fill('#source','MOV A,P3\nMOV P1,A\nSJMP $')
+    page.click('#btnAsm')
+    page.click('#backBoard')
+    page.click('[data-key="Space"]')
+    page.click('#boardStep')
+    page.click('#part-U1 .chip-body')
+    assert page.evaluate('STC.ui.state.cpu.getA()') == 0xF7
 
 
 if __name__ == '__main__':

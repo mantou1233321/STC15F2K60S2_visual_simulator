@@ -49,7 +49,8 @@ END`;
   }
 
   class Circuit {
-    constructor() {
+    constructor(hz=12000000) {
+      this.hz=hz;
       this.chips = [];
       this.links = [];
       this.events = [];
@@ -84,8 +85,8 @@ END`;
     resetChip(c) {
       if (c.tx) this.abort(c);
       c.cpu.reset();
-      STC.trainer.attach(c.cpu,c.asm);
-      if (c.cpu.peripheral) c.cpu.peripheral.hz=12000000;
+      STC.trainer.attach(c.cpu,c.trainer,this.hz);
+      if(c.cpu.peripheral) c.cpu.peripheral.hasLCD=c.hasLCD;
       c.cpu.externalLow = new Uint8Array(256);
       if (c.pressed) c.cpu.externalLow[P3] = 4;
       c.pins.reset(c.cpu);
@@ -132,7 +133,7 @@ END`;
         if (this.links.includes(link)) this.drive(link.to, 1, level);
       }
       tx.bit++;
-      tx.next = tx.start + Math.ceil(tx.bit * 12000000 / tx.baud);
+      tx.next = tx.start + Math.ceil(tx.bit * this.hz / tx.baud);
     }
     log(from, to, value, status) {
       this.events.push({ time: this.time, from: from.id, to: to?.id || '—', value, status });
@@ -163,7 +164,7 @@ END`;
     execute(c) {
       const s = c.lastStep = c.cpu.step();
       for (const w of s.writes) {
-        c.lastWrite[w.space][w.addr] = { ...w, step: c.cpu.steps };
+        c.lastWrite[w.space][w.addr] = { from:w.from,to:w.to,same:w.same,step:c.cpu.steps };
         if (c.bus && w.space === "sfr" && (w.addr === c.bus.clock.addr || w.addr === c.bus.data.addr)) c.bus.sample();
         if (w.space !== 'sfr' || w.addr !== SBUF) continue;
         // SBUF has separate hardware receive and transmit buffers at one address.

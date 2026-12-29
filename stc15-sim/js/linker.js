@@ -7,7 +7,15 @@
   const types = Object.fromEntries(Object.entries(spaces).map(([k,v])=>[v,k]));
   const ident = /^[A-Z_?][A-Z0-9_?]*$/;
   const hex = n => n.toString(16).toUpperCase().padStart(4,'0')+'H';
-  const same = (a,b) => a===b || JSON.stringify(a)===JSON.stringify(b);
+  // Textareas normalize Windows line endings even when the user only inspects the code.
+  // Project property order is immaterial, but module order affects linking.
+  function same(a,b) {
+    if (a===b) return true;
+    if (typeof a==='string' && typeof b==='string') return a.replace(/\r\n?/g,'\n')===b.replace(/\r\n?/g,'\n');
+    if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+    const keys=Object.keys(a);
+    return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k) && same(a[k],b[k]));
+  }
   function validate(project) {
     const files = project?.files;
     if (!Array.isArray(files) || !files.length || files.length>64) throw Error('工程需要 1～64 个文件');
@@ -238,9 +246,6 @@
     out.entry=out.listing.find(x=>x.kind==='instr')?.addr??0;
     if (!out.codeBytes) fail({file:modules[0].file,line:1},'工程没有可链接的代码');
     if (out.entry) hints.push({file:modules[0].file,line:1,msg:'复位从 0000H 开始，请检查入口跳转'});
-    const symbols=new Map(out.symbols.map(s=>[s.name.toUpperCase(),s.value]));
-    out.trainer=symbols.get('PIN_LCD_CS')===0xc2 && symbols.get('PIN_LCD_SID')===0xc1 &&
-      symbols.get('PIN_LCD_SCLK')===0xb7;
     const clock=project.target?.clock;
     out.hz=Number.isFinite(clock) && clock>=1000 && clock<=100000000?clock:12000000;
     out.ok=!errors.length;

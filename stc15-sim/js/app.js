@@ -908,7 +908,6 @@
   }
 
   function refreshAll() {
-    STC.drawTrainer(state.cpu);
     refreshRegs();
     refreshCurrent();
     updatePcRow();
@@ -951,11 +950,11 @@
           }
         } while(performance.now()<until);
       } finally { cpu.fast=false; }
-      // Updating thousands of listing rows for every animation frame starves the LCD.
+      // Limit large listing refreshes while the CPU runs at full speed.
       if(performance.now()>=nextDebugRefresh){
         refreshAll();
         nextDebugRefresh=performance.now()+200;
-      } else STC.drawTrainer(cpu);
+      }
       state.rafId=requestAnimationFrame(frame);
       return;
     }
@@ -1007,7 +1006,6 @@
       circuit.resetChip(activeNode);
     } else {
       state.cpu.reset();
-      STC.trainer.attach(state.cpu,state.asm);
       pins.reset(state.cpu);
     }
     /* 真机复位后 PC = 0000H（不是“第一条指令的地址”）：若 0000H 没有代码，
@@ -1054,7 +1052,6 @@
     const ready=!!state.asm?.codeBytes;
     const running=runView && ready;
     if (!running && state.running) pause();
-    if (!running) STC.releasePad();
     $('editMode').setAttribute('aria-pressed',String(!running));
     $('runMode').setAttribute('aria-pressed',String(running));
     $('runMode').disabled=!ready;
@@ -1130,7 +1127,6 @@
     state.asm = res;
     if(!activeNode && res.hz) $('pinClock').value=res.hz/1e6;
     $('targetName').textContent=(activeNode?.id||'Target 1')+' · '+(res.loadedSource?.target?.device||'STC15F2K60S2');
-    if(res.trainer) el.speed.value='auto';
     workspaceMode(true);
     state.lastErase = null;
     el.fUndo.classList.add('hidden');
@@ -1213,7 +1209,7 @@
         assembleAndLoad();
         if(state.asm===previous || !state.asm?.codeBytes) return;
         if(!activeNode) $('pinClock').value=incoming.clock/1e6;
-        const device=incoming.device+' · '+(activeNode?12:incoming.clock/1e6)+' MHz';
+        const device=incoming.device+' · '+(activeNode?circuit.hz/1e6:incoming.clock/1e6)+' MHz';
         $('targetName').textContent=(activeNode?.id||'Target')+' · '+incoming.device;
         flashMsg(device+' · '+(incoming.name?'使用工程附带的 HEX':incoming.comparison||'源码构建完成'),
           incoming.comparison?.includes('不同')?'warn':'ok');
@@ -1525,7 +1521,7 @@
     state.pcHistory = [];
     state.cursorAddr = state.cpu.pc;
     $('targetName').textContent=(node ? node.id : 'Target 1')+' · '+(chosen.source?.target?.device||'STC15F2K60S2');
-    el.speed.value=chosen.speed|| (chosen.asm?.trainer?'auto':'5');
+    el.speed.value=chosen.speed||'5';
     project.load(chosen.source,chosen.activeFile,chosen.fileName);
     workspaceMode(!chosen.editing && (!node || STC.linker.same(node.source,node.loaded)));
     el.source.setSelectionRange(0, 0);
@@ -1534,7 +1530,7 @@
     clearMsg();
     $('pinBank').replaceChildren();
     $('pinClock').disabled = !!node;
-    $('pinClock').value = node ? 12 : (chosen.clock || 12);
+    $('pinClock').value = node ? board.hz/1e6 : (chosen.clock || 12);
     pinView = STC.createPinView(pins, state.cpu);
     renderListing();
     markCursorRow();
@@ -1546,7 +1542,6 @@
   }
   function leaveNode() {
     pause();
-    STC.releasePad();
     clearTimeout(eraseTimer);
     eraseTimer = 0;
     el.fErase.classList.remove('armed');
