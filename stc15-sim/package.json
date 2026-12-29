@@ -1,6 +1,6 @@
 {
   "name": "stc15-sim",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "STC15F2K60S2 单片机汇编语言可视化模拟器（零依赖，浏览器界面）",
