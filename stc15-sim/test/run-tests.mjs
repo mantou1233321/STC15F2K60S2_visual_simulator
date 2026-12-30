@@ -1357,6 +1357,153 @@ test('信号发生器 · 导入参数校验',()=>{
     ok(rejected);
   }
 });
+function irqCpu(){
+  const c=new STC.CPU();
+  c.rom.fill(0); c.pc=0x100;
+  return c;
+}
+test('T0/T1/T2 · 73 个系统时钟同时计时，1T 与 12T 独立',()=>{
+  const c=irqCpu();
+  c.writeDirect(0x89,0x11);c.writeDirect(0x88,0x50);c.writeDirect(0x8e,0xd4);
+  for(let i=0;i<73;i++) c.step();
+  eq([c.cycles,c.sfr[0x8a],c.sfr[0x8b],c.sfr[0xd7]],[73,73,73,73]);
+  c.writeDirect(0x8e,0x90);
+  for(let i=0;i<24;i++) c.step();
+  eq([c.sfr[0x8a],c.sfr[0x8b],c.sfr[0xd7]],[97,75,75]);
+});
+test('T1 · 16 位重装、自由计数、8 位重装、模式 3 停止',()=>{
+  for(const [mode,high,low,wraps] of [[0,255,253,2],[1,0,5,1],[2,255,255,6],[3,255,252,0]]){
+    const c=irqCpu();
+    c.writeDirect(0x89,mode<<4);c.writeDirect(0x8e,64);c.writeDirect(0x8d,255);
+    c.writeDirect(0x8b,252);c.writeDirect(0x88,64);
+    c.advanceTimersTo(9);
+    eq([c.sfr[0x8d],c.sfr[0x8b],c.timer1.overflows],[high,low,wraps]);
+    eq(c.sfr[0x88]&128,wraps?128:0);
+  }
+});
+test('T0/T1 · 门控输入分别取自 INT0、INT1',()=>{
+  const c=irqCpu();
+  c.writeDirect(0x89,0x88);c.writeDirect(0x88,0x50);c.writeDirect(0x8e,0xc0);
+  c.writeBit(0xb2,0);c.advanceTimersTo(15);
+  c.writeDirect(0xb0,0xf7);c.advanceTimersTo(24);
+  eq([c.sfr[0x8a],c.sfr[0x8b]],[9,15]);
+});
+test('三个计数器 · P3.4、P3.5、P3.1 只计下降沿，无 12T 分频',()=>{
+  const b=new STC.Circuit(),c=b.add('U1','SJMP $');
+  c.cpu.writeDirect(0x89,0x44);c.cpu.writeDirect(0x8e,0x18);c.cpu.writeDirect(0x88,0x50);
+  const pins=['P3.4','P3.5','P3.1'];
+  for(let i=0;i<3;i++){
+    b.inputs(c,pins.map(pin=>[pin,0]));b.advance(2);b.inputs(c,[]);b.advance(50);
+  }
+  eq([c.cpu.sfr[0x8a],c.cpu.sfr[0x8b],c.cpu.sfr[0xd7]],[3,3,3]);
+});
+test('INT0/1 · 默认双沿，ITx 置位改为下降沿',()=>{
+  for(const i of [0,1]){
+    const c=irqCpu(),flag=2<<(2*i),it=flag>>1,pin=0xb2+i;
+    c.writeBit(pin,0);eq(c.sfr[0x88],flag);
+    c.writeDirect(0x88,0);c.writeBit(pin,1);eq(c.sfr[0x88],flag);
+    c.writeDirect(0x88,it);c.writeBit(pin,0);eq(c.sfr[0x88],it|flag);
+    c.writeDirect(0x88,it);c.writeBit(pin,1);eq(c.sfr[0x88],it);
+  }
+});
+test('INT2/3/4 · 隐藏请求及禁止清除、固定低优先级',()=>{
+  for(const [pin,mask,id] of [[6,16,10],[7,32,11],[0,64,16]]){
+    const c=irqCpu();
+    c.writeDirect(0x8f,mask);c.writeBit(0xb0+pin,0);
+    eq(c.hiddenIRQ,1<<id);c.writeDirect(0x8f,0);eq(c.hiddenIRQ,0);
+    c.writeDirect(0x8f,mask);c.writeBit(0xb0+pin,1);eq(c.hiddenIRQ,0);
+    c.writeBit(0xb0+pin,0);c.writeDirect(0xa8,128);c.writeDirect(0xb5,255);c.step();
+    eq([c.pc,c.hiddenIRQ,c.isrStack[0].priority],[3+8*id,0,0]);
+  }
+});
+test('T2 · 16 位重装、IE2.2 控制隐藏标志、向量 0063H',()=>{
+  const c=irqCpu();
+  c.writeDirect(0xd6,255);c.writeDirect(0xd7,252);c.writeDirect(0x8e,20);
+  c.writeDirect(0xaf,4);
+  for(let i=0;i<4;i++) c.step();
+  eq([c.sfr[0xd7],c.hiddenIRQ],[252,4096]);
+  c.writeDirect(0xaf,0);eq(c.hiddenIRQ,0);
+  c.writeDirect(0xaf,4);c.writeDirect(0xa8,128);
+  for(let i=0;i<4;i++) c.step();
+  eq([c.pc,c.hiddenIRQ,c.timer2.interrupts],[0x63,0,1]);
+});
+test('IRQ · 优先级、同级阻塞和 RETI 恢复被抢占现场',()=>{
+  const c=irqCpu();
+  c.writeDirect(0xa8,0x8f);c.writeDirect(0x88,0xa0);
+  c.step();eq([c.pc,c.getSP(),c.sfr[0x88]],[11,9,128]);
+  c.step();eq(c.pc,12);
+  c.writeDirect(0xb8,4);c.writeBit(0x8b,1);c.step();
+  eq([c.pc,c.getSP(),c.isrStack.length],[19,11,2]);
+  c.rom[19]=0x32;c.rom[13]=0x32;
+  c.step();eq([c.pc,c.getSP(),c.isrStack.length],[13,9,1]);
+  c.step();eq([c.pc,c.getSP(),c.isrStack.length],[257,7,0]);
+  c.step();eq(c.pc,27);
+});
+test('IRQ · T0 模式 3 仅需 ET0，抢占高优先级且不自嵌套',()=>{
+  const c=irqCpu();
+  c.writeDirect(0xb8,8);c.writeDirect(0xa8,0x88);c.writeDirect(0x88,128);c.step();
+  eq(c.pc,27);
+  c.writeDirect(0x89,3);c.writeDirect(0x8a,255);c.writeDirect(0x8c,255);
+  c.writeDirect(0x8e,128);c.writeDirect(0x88,16);c.writeDirect(0xa8,2);c.step();
+  eq([c.pc,c.isrStack.length,c.isrStack[1].priority],[11,2,2]);
+  c.step();eq([c.pc,c.timer0.interrupts,c.timer0.overflows],[12,1,10]); // 2 次入口各 4T，加 2 条 NOP
+});
+test('IRQ · UART1/2、ADC、LVD、PCA、SPI 标志由软件清除',()=>{
+  for(const [id,addr,flag] of [[4,0x98,2],[5,0xbc,16],[6,0x87,32],[7,0xd8,1],[8,0x9a,1],[9,0xcd,128]]){
+    const c=irqCpu();c.writeDirect(0x87,0);
+    c.writeDirect(0xa8,id<7?128|(1<<id):128);
+    c.writeDirect(0xaf,3);c.writeDirect(0xb5,3);
+    c.writeDirect(0xda,1);c.writeDirect(addr,flag);c.step();
+    eq([c.pc,c.sfr[addr]&flag,c.isrStack[0].priority],[3+id*8,flag,id>=8?1:0]);
+  }
+});
+test('时钟输出 · 长指令内捕获每次溢出，不改写端口锁存器',()=>{
+  const b=new STC.Circuit(),c=b.add('U1','DIV AB\nSJMP 0');
+  const cpu=c.cpu;cpu.writeDirect(0x8e,128);cpu.writeDirect(0x8f,1);
+  cpu.writeDirect(0x8a,255);cpu.writeDirect(0x8c,255);cpu.writeDirect(0x88,16);
+  b.advance(5);
+  eq([cpu.steps,cpu.readBit(0xb5),cpu.readBit(0xb5,true)],[0,0,1]);
+  b.advance(1);
+  eq(c.pins.pins['P3.5'].history.map(e=>e.cycles),[0,1,2,3,4,5,6]);
+  eq([cpu.steps,cpu.timer0.overflows,cpu.cycles],[1,6,6]);
+});
+test('板级 · 定时器示例、入口耗时、跨中断回退与重放',()=>{
+  const b=new STC.Circuit(),c=b.add('U1',STC.boardPrograms.timers);
+  b.history=new STC.debug.Timeline(b);
+  while(!c.cpu.timer1.interrupts) b.tick();
+  const start=b.time;
+  eq(c.cpu.pc,27);eq(c.cpu.entryClocks,4);
+  b.step(c);eq(b.time-start,4+STC.opcodes.byOp[0xb2].cycles);
+  ok(b.history.back(c));eq(c.cpu.pc,27);eq(c.cpu.entryClocks,4);
+  ok(c.cpu.timer1===c.cpu.timers[1]);
+  b.advance(72000-b.time);
+  eq(c.cpu.timers.map(t=>t.interrupts),[3,23,5]);
+  eq(c.pins.pins['P3.4'].period,6000);eq(c.pins.pins['P3.0'].period,24000);
+});
+test('独立模式 · 保留指令内全部 T2 时钟边沿',()=>{
+  const c=irqCpu(),pins=new STC.PinMonitor();
+  pins.reset(c);c.rom[0x100]=0x84;
+  c.writeDirect(0xd6,255);c.writeDirect(0xd7,255);
+  c.writeDirect(0x8f,4);c.writeDirect(0x8e,20);
+  c.step(pins);
+  eq(pins.pins['P3.0'].history.map(e=>e.cycles),[0,1,2,3,4,5,6]);
+});
+test('IRQ · RET 保持优先级锁定，IP2 可使串口 2 抢占低优先级',()=>{
+  const c=irqCpu();
+  c.rom[11]=0x22;
+  c.writeDirect(0xa8,0x8a);c.writeDirect(0x88,0xa0);
+  c.step();c.step();c.step();
+  eq([c.pc,c.isrStack.length,c.timer1.interrupts],[258,1,0]);
+  c.writeDirect(0xaf,1);c.writeDirect(0xb5,1);c.writeDirect(0x9a,1);
+  c.step();eq([c.pc,c.isrStack.length],[0x43,2]);
+});
+test('串口中断 · 板级发送 TI 与接收 RI 驱动两个独立的 ISR',()=>{
+  const b=new STC.Circuit();
+  const a=b.add('U1','LJMP MAIN\nORG 0023H\nCLR TI\nINC 30H\nRETI\nMAIN: MOV SCON,#50H\nMOV IE,#90H\nMOV SBUF,#5AH\nSJMP $');
+  const c=b.add('U2','LJMP MAIN\nORG 0023H\nMOV 30H,SBUF\nCLR RI\nRETI\nMAIN: MOV SCON,#50H\nMOV IE,#90H\nSJMP $');
+  b.connect(a,c);b.advance(1600);
+  eq([a.cpu.iram[48],c.cpu.iram[48],a.cpu.irqCounts[4],c.cpu.irqCounts[4]],[1,90,1,1]);
+});
 /* ========================================================================== */
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed) {

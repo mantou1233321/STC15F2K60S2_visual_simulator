@@ -645,3 +645,9 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 #generator path {stroke:var(--accent2);stroke-width:1.7;fill:none}
 #generator output {color:var(--accent);font:12px var(--mono)}
 #board #generator button {padding:7px 9px}
+
+#irqPanel {font-size:12px;line-height:1.7;color:var(--muted)}
+#irqPanel summary {cursor:pointer;color:var(--text)}
+#irqStatus {color:var(--accent2);margin-left:10px;font-family:var(--mono)}
+#irqPanel table {width:100%;margin:6px 0;text-align:left;font:12px/1.7 var(--mono);color:var(--text)}
+#irqPanel th {color:var(--muted);font-weight:normal}

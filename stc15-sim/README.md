@@ -2,6 +2,14 @@
 
 **中文**（本文件） | [English summary](#english-summary) | [仓库首页 / Repository README](../README.md)
 
+## 定时器与中断
+
+[运行三路定时器联动示例](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#timers) · [查看模式、引脚和中断向量](docs/timers.md)
+
+PCB 上点击「定时中断」，再点击 U1，展开右侧「定时器 / 中断」。可查看计数值、溢出、已使能的请求、嵌套顺序和累计响应次数。示例预运行 6 ms，Timer1 从 P3.4 输出 2 kHz，Timer0 对这个信号计数，Timer2 独立计时，GEN1 驱动 INT0。
+
+![定时器计数与中断响应统计](docs/timers.png)
+
 ## 信号发生器与逻辑分析仪
 
 [打开 PWM 二分频示例](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#signals) · [参数与接线说明](docs/board.md#信号发生器与逻辑分析仪)
@@ -115,9 +123,9 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 119 unit checks + 160 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 134 unit checks + 160 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
-- **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
+- **Peripheral limits** — UART1 baud is configured on the board. ADC, PCA, SPI and UART2 only participate in interrupt arbitration. Watchdog and internal IAP are unavailable.
 
 This file documents everything in detail in Chinese. The [repository README](../README.md#english) has the
 full English version.
@@ -241,7 +249,7 @@ node serve.mjs 8099      # 或 npm start
 - **位寻址**：`20H~2FH`（位地址 `00H~7FH`）+ 13 个位可寻址 SFR（`80H~FFH` 中地址能被 8 整除者）。
 - **标志位**：`CY/AC/F0/RS1/RS0/OV/P` 按 8051 硬件规则更新（加减法进位/半进位/溢出、`DA A` 十进制调整、`MUL/DIV`、奇偶标志 P）。
 - **堆栈**：SP 复位 `07H`；`LCALL/ACALL` 先压返回地址低字节再压高字节，`RET/RETI` 反向弹出。
-- 支持 Timer0 模式 0～2 的内部计时及中断返回。板级 UART1 支持模式 1 轮询。尚未实现完整的中断优先级、其他定时器、ADC、PCA 和看门狗。
+- T0、T1、T2 支持计时、外部计数和时钟输出。板级 UART1 模式 1 支持轮询和中断，波特率仍在属性中设置。ADC、PCA、SPI、UART2 等仅接入中断标志仲裁，未完整模拟片上外设。
 - **时序**：按 [STC15F2K60S2 手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页的 STC-Y5 表逐操作码计时。当前指令旁的 T 表示系统时钟数。111 种指令各执行一次合计 283T。
   引脚模拟使用分频后的系统频率，时间（µs）＝累计时钟数 ÷ 频率（MHz）。MOVX 采用片内 XRAM 读写时序。
   `js/opcodes.js` 中 `cycles` 为 STC15 系统时钟数，`classicCycles` 保留传统 8051 机器周期，用于与 `research/8051-opcodes.json` 交叉核对。
@@ -340,7 +348,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 119 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 134 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -360,7 +368,7 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 119 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 134 项，失败 0 项
 ```
 
 ---
@@ -379,7 +387,7 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           119 项自动化测试
+│   ├── run-tests.mjs           134 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
 │   ├── ui-selftest.html        浏览器集成自测页（160 项）
 │   ├── ui-shot.html            截图辅助页
@@ -400,8 +408,8 @@ stc15-sim/
 
 ## 七、已知限制
 
-- Timer0 在指令边界响应中断，不模拟硬件中断入口延迟。
-- 按指令结束时刻更新引脚，未模拟指令内部的边沿偏移、动态分频和片外总线等待。
+- 中断在指令边界仲裁，入口按 LCALL 估算 4T，尚未在实片测量。
+- 普通 GPIO 写入在指令结束时更新，定时器时钟输出按溢出时刻更新。未模拟指令内部的边沿偏移、动态分频和片外总线等待。
 - REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。支持常量条件汇编，暂不支持宏。
 - 断点按指令地址匹配，暂不支持条件表达式或变量写入断点。
 
@@ -417,7 +425,7 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 119 项单元测试 + 160 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 134 项单元测试 + 160 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。

@@ -35,6 +35,7 @@
     }
   });
 
+  sfrByName.AUXR2=sfrByName.INT_CLKO;
   D.extraBits.forEach(function (e) {
     if (bitByAddr[e.addr] === undefined) {
       var sf = sfrByAddr[e.addr & 0xF8];

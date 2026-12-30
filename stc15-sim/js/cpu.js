@@ -36,7 +36,12 @@
     this.pc = 0;
     this.cycles = 0;
     this.steps = 0;
-    this.timer0={reload:0,divider:0,busy:false,interrupts:0};
+    this.timers=Array.from({length:3},()=>({reload:0,divider:0,busy:false,overflows:0,interrupts:0}));
+    [this.timer0,this.timer1,this.timer2]=this.timers;
+    this.timerTime=this.entryClocks=this.hiddenIRQ=this.clockMask=0;
+    this.lastP3=this.clockLevels=255;
+    this.isrStack=[];
+    this.irqCounts=new Uint32Array(17);
     this.peripheral=null;
     this.keyLow=this.rtcLow=0;
     this.writes = [];
@@ -109,8 +114,8 @@
     addr &= 0xFF; v &= 0xFF;
     var old = this.sfr[addr];
     this.sfr[addr] = v;
-    if(addr===0x8a) this.timer0.reload=(this.timer0.reload&0xff00)|v;
-    if(addr===0x8c) this.timer0.reload=(this.timer0.reload&255)|(v<<8);
+    if(addr>=0x8a&&addr<=0x8f||addr===0xaf||addr===0xb0||addr===0xd6||addr===0xd7)
+      this.timerWrite(addr,v);
     if(this.peripheral && old!==v) this.peripheral.write(addr,old,v);
     this.writes.push({ space: 'sfr', addr: addr, from: old, to: v, same: old === v });
     if (addr === SFR_ACC) {
@@ -126,7 +131,9 @@
     if(addr===0xb0 && this.peripheral?.keys.size) this.peripheral.scan();
     const extra=addr===0xb0?this.keyLow:addr===0xa0?this.rtcLow:0;
     // External digital sources affect pin reads only. A simultaneous low wins.
-    return (this.sfr[addr] | this.inputHigh?.[addr]) &
+    const latchValue=addr===0xb0&&this.clockMask?
+      (this.sfr[addr]&~this.clockMask)|(this.clockLevels&this.clockMask):this.sfr[addr];
+    return (latchValue | this.inputHigh?.[addr]) &
       ~(extra | this.externalLow?.[addr] | this.inputLow?.[addr]);
   };
   CPU.prototype.writeDirect = function (addr, v) {
@@ -167,46 +174,193 @@
 
   var rel8 = OP.sign8;
 
+  // STC15F2K60S2, family manual §§6.1.7, 6.6–6.9 and chapter 7.
+  const TL=[0x8a,0x8b,0xd7], TH=[0x8c,0x8d,0xd6];
+  const FAST=[128,64,4], CIN=[16,32,2], COUT=[32,16,1];
+  const IRQ=['INT0','Timer0','INT1','Timer1','UART1','ADC','LVD','PCA',
+    'UART2','SPI','INT2','INT3','Timer2',null,null,null,'INT4'];
+  // Hardware entry is accounted for before the first ISR instruction. The
+  // four-clock LCALL cost is an approximation, not measured interrupt latency.
+  const ENTRY=OP.byOp[0x12].cycles;
+  function mode(s,i){return i===2?0:(s[0x89]>>(4*i))&3;}
+  function enabled(cpu,i,external){
+    const s=cpu.sfr;
+    if(i===2) return (s[0x8e]&24)===(external?24:16);
+    const m=s[0x89]>>(4*i);
+    return !!(s[0x88]&(16<<(2*i))) && !!(m&4)===external &&
+      !(i===1&&(m&3)===3) && (!(m&8)||!!(cpu.lastP3&(4<<i)));
+  }
+  function advance(cpu,i,n){
+    if(!n) return;
+    const t=cpu.timers[i],s=cpu.sfr,m=mode(s,i);
+    const limit=m===2?256:65536;
+    let count=(m===2?0:s[TH[i]]<<8)+s[TL[i]]+n;
+    if(count>=limit){
+      const reload=m===1?0:m===2?s[TH[i]]:t.reload;
+      const period=limit-reload;
+      const wraps=1+Math.floor((count-limit)/period);
+      t.overflows+=wraps;
+      count=reload+(count-limit)%period;
+      if(i<2) s[0x88]|=32<<(2*i);
+      else if(s[0xaf]&4) cpu.hiddenIRQ|=1<<12;
+      if((wraps&1)&&(s[0x8f]&(1<<i))) cpu.clockLevels^=COUT[i];
+    }
+    s[TL[i]]=count&255;
+    if(m!==2) s[TH[i]]=count>>>8;
+  }
+  function tick(cpu,i,clocks){
+    if(!enabled(cpu,i,false)) return;
+    const t=cpu.timers[i];
+    if(!(cpu.sfr[0x8e]&FAST[i])){
+      clocks+=t.divider;
+      t.divider=clocks%12;
+      clocks=Math.floor(clocks/12);
+    }
+    advance(cpu,i,clocks);
+  }
+  CPU.prototype.tickTimer0=function(clocks){tick(this,0,clocks);};
+  CPU.prototype.timerWrite=function(addr,v){
+    if(addr>=0x8a&&addr<=0x8d||addr===0xd6||addr===0xd7){
+      const i=addr>=0xd6?2:addr&1,t=this.timers[i];
+      t.reload=addr===TL[i]?(t.reload&0xff00)|v:(t.reload&255)|(v<<8);
+    }
+    if(addr===0xaf&&!(v&4)) this.hiddenIRQ&=~(1<<12);
+    if(addr===0x8f){
+      if(!(v&16)) this.hiddenIRQ&=~(1<<10);
+      if(!(v&32)) this.hiddenIRQ&=~(1<<11);
+      if(!(v&64)) this.hiddenIRQ&=~(1<<16);
+      this.clockMask=(v&1?32:0)|(v&2?16:0)|(v&4?1:0);
+    }
+    if(addr===0xb0||addr===0x8f) this.sampleP3();
+  };
+  // Edges can come from software, UART, the timer clock mux or the board.
+  CPU.prototype.sampleP3=function(){
+    const s=this.sfr;
+    for(let pass=0;pass<4;pass++){
+      const now=this.readDirect(0xb0),changed=this.lastP3^now;
+      if(!changed) break;
+      const fall=changed&~now;
+      this.lastP3=now;
+      if((changed&4)&&(!(s[0x88]&1)||(fall&4))) s[0x88]|=2;
+      if((changed&8)&&(!(s[0x88]&4)||(fall&8))) s[0x88]|=8;
+      if((fall&64)&&(s[0x8f]&16)) this.hiddenIRQ|=1<<10;
+      if((fall&128)&&(s[0x8f]&32)) this.hiddenIRQ|=1<<11;
+      if((fall&1)&&(s[0x8f]&64)) this.hiddenIRQ|=1<<16;
+      const before=this.clockLevels;
+      for(let i=0;i<3;i++) if((fall&CIN[i])&&enabled(this,i,true)) advance(this,i,1);
+      if(before===this.clockLevels) break;
+    }
+  };
+  CPU.prototype.advanceTimersTo=function(time){
+    const clocks=time-this.timerTime;
+    if(clocks<=0) return;
+    this.timerTime=time;
+    const s=this.sfr,levels=this.clockLevels;
+    if(s[0x88]&16) tick(this,0,clocks);
+    if(s[0x88]&64) tick(this,1,clocks);
+    if(s[0x8e]&16) tick(this,2,clocks);
+    if(levels!==this.clockLevels) this.sampleP3();
+  };
+  // Split board time at clock output edges, even inside a long instruction.
+  CPU.prototype.nextClockEdge=function(){
+    let delta=Infinity;
+    const s=this.sfr;
+    for(let i=0;i<3;i++){
+      if(!(s[0x8f]&(1<<i))||!enabled(this,i,false)) continue;
+      let ticks=(mode(s,i)===2?256:65536-(s[TH[i]]<<8))-s[TL[i]];
+      if(!(s[0x8e]&FAST[i])) ticks=ticks*12-this.timers[i].divider;
+      delta=Math.min(delta,ticks);
+    }
+    return this.timerTime+delta;
+  };
+  CPU.prototype.pendingInterrupts=function(){
+    const s=this.sfr,ie=s[0xa8],ie2=s[0xaf],tc=s[0x88];
+    let bits=this.hiddenIRQ;
+    if(tc&2) bits|=1;
+    if(tc&32) bits|=2;
+    if(tc&8) bits|=4;
+    if(tc&128) bits|=8;
+    if(s[0x98]&3) bits|=16;
+    if(s[0xbc]&16) bits|=32;
+    if(s[0x87]&32) bits|=64;
+    bits&=(ie&127)|~127;
+    if(((s[0xd8]&128)&&(s[0xd9]&1))||((s[0xd8]&1)&&(s[0xda]&1))||
+       ((s[0xd8]&2)&&(s[0xdb]&1))||((s[0xd8]&4)&&(s[0xdc]&1))) bits|=128;
+    if((ie2&1)&&(s[0x9a]&3)) bits|=256;
+    if((ie2&2)&&(s[0xcd]&128)) bits|=512;
+    return bits;
+  };
+  CPU.prototype.acceptInterrupt=function(){
+    const s=this.sfr,ie=s[0xa8],nmi=(s[0x89]&3)===3&&(ie&2)&&(s[0x88]&32);
+    if(!nmi&&!(ie&128)) return;
+    const current=this.isrStack.at(-1)?.priority??-1;
+    let priority=2,id=1;
+    if(!nmi){
+      if(current>=1) return;
+      const pending=this.pendingInterrupts();
+      if(!pending) return;
+      const high=pending&(s[0xb8]|((s[0xb5]&3)<<8));
+      priority=high?1:0;
+      // Lowest vector wins among peers. INT2–4 and T2 are fixed low.
+      const mask=high||pending;
+      id=31-Math.clz32(mask&-mask);
+    }
+    if(priority<=current) return;
+    if(id<4) s[0x88]&=~[2,32,8,128][id];
+    else if(id>=10) this.hiddenIRQ&=~(1<<id);
+    const timer=id===1?0:id===3?1:id===12?2:-1;
+    if(timer>=0){
+      this.timers[timer].busy=true;
+      this.timers[timer].interrupts++;
+    }
+    const vector=3+8*id,resume=this.pc;
+    this.isrStack.push({id,priority,timer,name:IRQ[id],resume});
+    this.irqCounts[id]++;
+    this.entryClocks=ENTRY;
+    this.setSP(this.getSP()+1);
+    this.writeIndirect(this.getSP(),resume&255);
+    this.setSP(this.getSP()+1);
+    this.writeIndirect(this.getSP(),resume>>8);
+    this.notes.push(IRQ[id]+' 中断 → '+vector.toString(16).toUpperCase().padStart(4,'0')+'H');
+    return vector;
+  };
+  CPU.prototype.endInterrupt=function(){
+    const frame=this.isrStack.pop();
+    if(frame?.timer>=0) this.timers[frame.timer].busy=this.isrStack.some(f=>f.timer===frame.timer);
+  };
+  STC.interruptNames=IRQ;
   /**
    * 执行一条指令。
    * @returns {null|object} 本步信息 {pc, opcode, bytes, mnemonic, text, cycles, writes, jumped, target}
    */
-  // STC15 timer mode 0 is a 16-bit auto-reload timer, not the classic 13-bit mode.
-  CPU.prototype.tickTimer0 = function (clocks) {
-    const s=this.sfr, t=this.timer0, mode=s[0x89]&3;
-    if (!(s[0x88]&16) || (s[0x89]&4) || mode===3) return;
-    if ((s[0x89]&8) && !this.readBit(0xb2)) return;
-    if (!(s[0x8e]&128)) {
-      t.divider+=clocks;
-      clocks=Math.floor(t.divider/12);
-      t.divider%=12;
-      if(!clocks) return;
-    }
-    const limit=mode===2?256:65536;
-    let count=(mode===2?0:s[0x8c]<<8)+s[0x8a]+clocks;
-    if(count>=limit){
-      s[0x88]|=32;
-      const reload=mode===0?t.reload:mode===2?s[0x8c]:0;
-      count=reload+(count-limit)%(limit-reload);
-    }
-    s[0x8a]=count&255;
-    if(mode!==2) s[0x8c]=count>>8;
-  };
-  CPU.prototype.step = function () {
+  CPU.prototype.step = function (monitor) {
     this.writes = [];
     this.notes = [];
     var startPc = this.pc & 0xFFFF;
     var opcode = this.rom[startPc];
     var entry = OP.byOp[opcode];
-    if(this.sfr[0x88]&16) this.tickTimer0(entry?entry.cycles:1);
+    if(this.peripheral?.keys.size) this.sampleP3();
+    const elapsed=(entry?entry.cycles:1)+this.entryClocks;
+    this.entryClocks=0;
+    // The board schedules clock edges itself. Standalone execution still
+    // needs to expose multiple edges within a single instruction to the scope.
+    if(this.clockMask){
+      for(let t=this.nextClockEdge();t<=this.cycles+elapsed;t=this.nextClockEdge()){
+        this.advanceTimersTo(t);
+        monitor?.external(this,0xb0,t);
+      }
+    }
+    this.advanceTimersTo(this.cycles+elapsed);
     if (!entry) {
       this.notes.push('操作码 ' + OP.hex(opcode) + ' 为保留/未定义操作码，模拟器按单字节 NOP 处理');
       this.pc = (startPc + 1) & 0xFFFF;
-      this.cycles++;
+      const vector=this.acceptInterrupt();
+      if(vector!==undefined) this.pc=vector;
+      this.cycles+=elapsed;
       this.steps++;
       return {
         pc: startPc, opcode: opcode, bytes: [opcode], mnemonic: '.DB',
-        text: '.DB ' + OP.hex(opcode), cycles: 1, writes: [], jumped: false, target: null,
+        text: '.DB ' + OP.hex(opcode), cycles: elapsed, writes: this.writes, jumped: vector!==undefined, target: vector??null,
         notes: this.notes
       };
     }
@@ -455,7 +609,7 @@
         var lo = this.readIndirect(this.getSP());
         this.setSP((this.getSP() - 1) & 0xFF);
         jumpTo(((hi << 8) | lo) & 0xFFFF);
-        if (m === 'RETI') this.timer0.busy=false;
+        if (m === 'RETI') this.endInterrupt();
         break;
       }
       case 'JMP': jumpTo((this.getA() + this.getDPTR()) & 0xFFFF); break;
@@ -492,17 +646,9 @@
         break;
     }
 
-    if ((this.sfr[0xa8]&0x82)===0x82 && (this.sfr[0x88]&32) && !this.timer0.busy && m!=='RETI') {
-      this.timer0.busy=true;
-      this.timer0.interrupts++;
-      this.sfr[0x88]&=~32;
-      const resume=this.pc;
-      this.setSP(this.getSP()+1);
-      this.writeIndirect(this.getSP(),resume&255);
-      this.setSP(this.getSP()+1);
-      this.writeIndirect(this.getSP(),resume>>8);
-      jumpTo(11);
-      this.notes.push('Timer0 中断 → 000BH');
+    if(m!=='RETI'){
+      const vector=this.acceptInterrupt();
+      if(vector!==undefined) jumpTo(vector);
     }
     var ret2 = {
       pc: startPc,
@@ -513,13 +659,13 @@
         directName: function (x) { return CHIP.directName(x); },
         bitName: function (x) { return CHIP.bitNameShort(x); }
       }).text,
-      cycles: entry.cycles,
+      cycles: elapsed,
       writes: this.writes,
       jumped: jumped,
       target: branch,
       notes: this.notes
     };
-    this.cycles += entry.cycles;
+    this.cycles += elapsed;
     this.steps++;
     return ret2;
   };

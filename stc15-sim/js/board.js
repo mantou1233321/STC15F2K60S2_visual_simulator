@@ -110,6 +110,17 @@
     form.querySelector('[type=button]').onclick=()=>STC.scope.open(model,null,model.hz,transport,p);
     cfg.append(form);form.oninput();
   }
+  function timerDemo(){
+    stop();
+    model=new STC.Circuit();
+    const c=model.add('U1',STC.boardPrograms.timers);
+    Object.assign(c,{type:'chip',x:500,y:320});
+    const gen={type:'gen',id:'GEN1',x:870,y:480,owner:c,ins:[],pin:'P3.2',generator:{...digital.generatorDefaults(),mode:'square'}};
+    parts=[c,gen,{type:'led',id:'D1',owner:c,x:180,y:340,port:1}];
+    selected=c;pending=null;
+    build();model.advance(72000);refresh();
+    hint('GEN1 → INT0 · T1 输出接 T0 计数 · 点击 U1 查看定时器和中断统计');
+  }
   function signalDemo(){
     stop();
     model=new STC.Circuit();
@@ -504,7 +515,7 @@ SAMPLE: MOV C,P3.5
   }
   function showSignals(){
     const pick=lock||hover;
-    for(const c of model.chips) if(c.trainer) c.pins.external(c.cpu,0xb0,c.cpu.cycles);
+    for(const c of model.chips) if(c.trainer) c.pins.external(c.cpu,0xb0,model.time-c.epoch);
     for(const n of nets){
       const level=n.digital?n.read():n.source?Number(n.source.type==='vcc'):n.c.pins.pins[n.name]?.level;
       if(n.level!==level){ n.el.dataset.level=level; n.level=level; }
@@ -824,6 +835,9 @@ SAMPLE: MOV C,P3.5
       if(!e.repeat) press(e.code,pad,e.code);
     });
     $('addGenerator').onclick=()=>{$('digitalLibrary').open=true;add('gen');};
+    $('timerDemo').onclick=()=>{
+      if(confirm('打开定时中断示例？将替换当前电路，请先保存修改。')) timerDemo();
+    };
     $('signalDemo').onclick=()=>{
       if(confirm('打开信号发生器与二分频示例？将替换当前电路，请先保存修改。')) signalDemo();
     };
@@ -1198,7 +1212,8 @@ SAMPLE: MOV C,P3.5
   }
   function init() {
     STC.playback.bind($('boardSpeed'),$('speed'));
-    if(location.hash==='#signals') signalDemo();
+    if(location.hash==='#timers') timerDemo();
+    else if(location.hash==='#signals') signalDemo();
     else if(location.hash==='#gates') gateDemo();
     else if (location.hash==='#oled') screenDemo();
     else demo();

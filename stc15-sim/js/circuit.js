@@ -120,7 +120,7 @@ END`;
     schedule(c) {
       const cpu = c.cpu;
       c.next = c.asm && !c.asm.blanked && c.asm.codeBytes ?
-        this.time + (STC.opcodes.byOp[cpu.rom[cpu.pc]]?.cycles || 1) : Infinity;
+        this.time + cpu.entryClocks + (STC.opcodes.byOp[cpu.rom[cpu.pc]]?.cycles || 1) : Infinity;
     }
     key(c, pressed) {
       this.inputs(c,pressed ? [['P3.2',0]] : []);
@@ -209,20 +209,35 @@ END`;
     }
     tick(limit = Infinity,watch=false) {
       let next = this.digital?.next ?? Infinity;
-      for (const c of this.chips) next = Math.min(next, c.next, c.tx?.next ?? Infinity);
+      for (const c of this.chips) {
+        next = Math.min(next, c.next, c.tx?.next ?? Infinity);
+        if(c.cpu.clockMask && Number.isFinite(c.next))
+          next=Math.min(next,c.epoch+c.cpu.nextClockEdge());
+      }
       if (!Number.isFinite(next) || next > limit) return false;
       this.history?.before();
       this.time = next;
+      this.syncTimers();
       for (const c of this.chips) if (c.tx?.next === next) this.shift(c);
       for (const c of this.chips) if (c.next === next) this.execute(c);
       this.digital?.update();
       if(watch) this.checkBreaks();
       return true;
     }
+    syncTimers(){
+      for(const c of this.chips){
+        const cpu=c.cpu;
+        if(!Number.isFinite(c.next)) continue;
+        const prev=cpu.clockLevels;
+        cpu.advanceTimersTo(this.time-c.epoch);
+        if(prev!==cpu.clockLevels) c.pins.external(cpu,P3,this.time-c.epoch);
+      }
+    }
     advance(clocks,watch=false) {
       const end = this.time + clocks;
       while (this.tick(end,watch)) { if(watch && this.hit) return; }
       this.time = end;
+      this.syncTimers();
     }
     step(c,watch=false) {
       const before = c.cpu.steps;
@@ -232,5 +247,43 @@ END`;
     }
   }
   STC.Circuit = Circuit;
-  STC.boardPrograms = { sender, receiver };
+  const timers = `; 12 MHz · T1 每 250 µs 溢出，P3.4 输出 2 kHz
+; T0 在 P3.4 计满 4 个下降沿响应一次
+; T2 每 1 ms 溢出，GEN1 给 INT0 输入 1 kHz
+ORG 0000H
+LJMP MAIN
+ORG 0003H
+CPL P1.3
+RETI
+ORG 000BH
+CPL P1.0
+RETI
+ORG 001BH
+CPL P1.1
+RETI
+ORG 0063H
+CPL P1.2
+RETI
+ORG 0100H
+MAIN: MOV P1,#0
+MOV TMOD,#04H
+MOV AUXR,#44H
+MOV TH0,#0FFH
+MOV TL0,#0FCH
+MOV TH1,#0F4H
+MOV TL1,#48H
+MOV T2H,#0D1H
+MOV T2L,#20H
+MOV INT_CLKO,#06H
+SETB IT0
+CLR IE0
+SETB PX0
+MOV IE2,#04H
+MOV IE,#8BH
+SETB TR0
+SETB TR1
+ORL AUXR,#10H
+SJMP $
+END`;
+  STC.boardPrograms = { sender, receiver, timers };
 })(globalThis.STC);

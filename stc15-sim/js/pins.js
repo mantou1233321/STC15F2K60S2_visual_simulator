@@ -14,15 +14,18 @@
   class PinMonitor {
     reset(cpu) {
       this.pins = {};
+      cpu.lastP3=cpu.readDirect(0xb0);
       this.lastChange = -Infinity;
       for (const port of ports) this.sample(port, cpu);
     }
     step(cpu, writes) {
+      if(cpu.clockMask || writes.some(w=>w.space==='sfr'&&w.addr===0x8f)) this.sample(byAddress[0xb0],cpu);
       for (const w of writes) {
         if (w.space === 'sfr' && !w.same && byAddress[w.addr]) this.sample(byAddress[w.addr], cpu);
       }
     }
     external(cpu, addr, cycles) {
+      if(addr===0xb0) cpu.sampleP3();
       this.sample(byAddress[addr], cpu, cycles);
     }
     sample(port, cpu, cycles = cpu.cycles) {
@@ -32,7 +35,7 @@
         const latch = (sfr[port.data] >> bit) & 1;
         const mode = (((sfr[port.m1] >> bit) & 1) << 1) | ((sfr[port.m0] >> bit) & 1);
         const mask=1<<bit;
-        const driven=(cpu.inputLow?.[port.data] | cpu.inputHigh?.[port.data] | cpu.externalLow?.[port.data]) & mask;
+        const driven=((port.data===0xb0?cpu.clockMask:0) | cpu.inputLow?.[port.data] | cpu.inputHigh?.[port.data] | cpu.externalLow?.[port.data]) & mask;
         const value=(cpu.readDirect(port.data)>>bit)&1;
         const level = driven || value!==latch ? value : mode === 2 || (mode === 3 && latch) ? 'Z' : latch;
         let pin = this.pins[name];

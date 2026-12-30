@@ -867,6 +867,29 @@
     }
     setTxt(el.rSteps, String(cpu.steps));
     setTxt(el.rCycles, String(cpu.cycles));
+    const s=cpu.sfr;
+    const nesting=cpu.isrStack.map(f=>f.name).join(' → ');
+    setTxt($('irqStatus'),nesting||((s[0xa8]&128)?'EA 开':'EA 关'));
+    const rows=$('timerRows');
+    if(!rows.children.length){
+      for(let i=0;i<3;i++){
+        const row=rows.insertRow();
+        for(let k=0;k<5;k++) row.insertCell();
+      }
+    }
+    cpu.timers.forEach((t,i)=>{
+      const m=i===2?0:(s[0x89]>>(4*i))&3;
+      const external=i===2?s[0x8e]&8:s[0x89]&(4<<(4*i));
+      const on=i===2?s[0x8e]&16:s[0x88]&(16<<(2*i));
+      const gate=i<2&&(s[0x89]&(8<<(i*4)))&&!(cpu.lastP3&(4<<i));
+      const source=!on||(i===1&&m===3)?'停':gate?'门控':external?'P3.'+[4,5,1][i]:s[0x8e]&[128,64,4][i]?'1T':'12T';
+      const n=s[[0x8a,0x8b,0xd7][i]]+(m===2?0:s[[0x8c,0x8d,0xd6][i]]*256);
+      const values=['T'+i+(i===2?'':' M'+m),hexH(n,m===2?2:4),source,t.overflows,t.interrupts];
+      values.forEach((v,k)=>setTxt(rows.rows[i].cells[k],String(v)));
+    });
+    const pending=cpu.pendingInterrupts(),labels=STC.interruptNames;
+    setTxt($('irqPending'),'已使能请求 · '+(labels.filter((name,i)=>name&&(pending&(1<<i))).join('、')||'无'));
+    setTxt($('irqStats'),'累计响应 · '+(labels.map((name,i)=>cpu.irqCounts[i]?name+' '+cpu.irqCounts[i]:'').filter(Boolean).join(' · ')||'无'));
   }
 
   function buildRnGrid() {
@@ -937,7 +960,7 @@
 
   function soloStep(target){
     soloHistory.before(target);
-    const s=target.cpu.step();
+    const s=target.cpu.step(target.pins);
     target.pins.step(target.cpu,s.writes);
     applyWrites(s,target);
     target.lastStep=s;

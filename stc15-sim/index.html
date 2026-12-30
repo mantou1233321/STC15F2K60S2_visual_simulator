@@ -36,6 +36,7 @@
     <select id="boardSpeed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
+    <button id="timerDemo">定时中断</button>
     <button id="signalDemo">信号示例</button>
     <button id="logicDemo">电平输入</button>
     <button id="gateDemo">半加器</button>
@@ -274,6 +275,12 @@
       <div id="rnGrid" class="rngrid"></div>
     </div>
 
+    <details id="irqPanel" class="regblock">
+      <summary>定时器 / 中断 <span id="irqStatus"></span></summary>
+      <table><thead><tr><th>通道</th><th>计数值</th><th>来源</th><th>溢出</th><th>中断</th></tr></thead>
+        <tbody id="timerRows"></tbody></table>
+      <div id="irqPending"></div><div id="irqStats"></div>
+    </details>
     <div class="regblock counters">
       <div class="regrow"><span class="regname">已执行</span><span id="rSteps" class="mono regval"></span></div>
       <div class="regrow"><span class="regname">系统时钟周期</span><span id="rCycles" class="mono regval"></span></div>

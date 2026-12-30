@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 119 unit + 160 browser](https://img.shields.io/badge/tests-119%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 134 unit + 160 browser](https://img.shields.io/badge/tests-134%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -14,6 +14,14 @@
 在浏览器里运行的 8051 / STC15F2K60S2 **指令级**汇编模拟器：写汇编 → 汇编 → **逐条执行**，
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
+
+## 定时器与中断
+
+[运行三路定时器联动示例](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#timers) · [查看模式、引脚和中断向量](stc15-sim/docs/timers.md)
+
+PCB 上点击「定时中断」，再点击 U1，展开右侧「定时器 / 中断」。可查看计数值、溢出、已使能的请求、嵌套顺序和累计响应次数。示例预运行 6 ms，Timer1 从 P3.4 输出 2 kHz，Timer0 对这个信号计数，Timer2 独立计时，GEN1 驱动 INT0。
+
+![定时器计数与中断响应统计](stc15-sim/docs/timers.png)
 
 ## 信号发生器与逻辑分析仪
 
@@ -226,7 +234,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 119 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 134 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -237,7 +245,7 @@ node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条�
 
 ## 已知限制
 
-- 支持 Timer0 模式 0～2 的内部计时及中断返回。板级 UART1 支持模式 1 轮询。尚未实现完整的中断优先级、其他定时器、ADC、PCA 和看门狗。
+- T0、T1、T2 支持计时、外部计数和时钟输出。板级 UART1 模式 1 支持轮询和中断，波特率仍在属性中设置。ADC、PCA、SPI、UART2 等仅接入中断标志仲裁，未完整模拟片上外设。
 - **时序**采用 [STC15 官方手册](https://www.stcmicro.com/datasheet/STC15F2K60S2-cn.pdf) 第 456～460 页 STC-Y5 1T 指令表，每条指令占 1～6 个系统时钟。MOVX 采用片内 XRAM 时序。请填写分频后的系统频率，暂不模拟动态分频、片外总线等待或指令内部引脚延迟。
 - REG51.INC 和 REG52.INC 使用内置符号代替。多文件模式支持工程内 INC 和源码链接。支持常量条件汇编，暂不支持宏及 C51 源码编译。
 
@@ -391,7 +399,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 119 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 134 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 
@@ -403,7 +411,7 @@ Cross-check result: **lengths 256/256, classic 8051 machine cycles 256/256, mnem
 
 ## Known limitations
 
-- Timer0 supports internal timing in modes 0–2 and interrupt dispatch at instruction boundaries. Nested interrupts, other timers and complete chip peripherals are unsupported.
+- T0–T2 support internal clocks and external counters. Interrupts nest by priority and dispatch at instruction boundaries. Entry overhead is estimated at four clocks. ADC, PCA, SPI and UART2 have flag-based interrupt dispatch only.
 - **Timing** follows the STC-Y5 1T instruction tables (printed pages 456–460), with 1–6 system clocks per instruction and internal XRAM timing for MOVX. GPIO is sampled at instruction completion. Set the effective system clock manually. Dynamic clock division and external bus timing are not simulated.
 - REG51.INC and REG52.INC use built-in symbols. Each MCU supports a separate multi-file A51 project with local includes, PUBLIC / EXTRN, relocatable segments and linked HEX export. Keil ZIP and folder import supports A51 source builds with constant IF conditions. C51 and OBJ/LIB targets require prebuilt HEX output.
 

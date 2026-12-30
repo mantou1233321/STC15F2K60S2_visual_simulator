@@ -23,8 +23,9 @@
     function render() {
       const valid = clock.value && clock.validity.valid;
       const now = monitor.now ? monitor.now() : cpu.cycles;
-      const serial = monitor.uartBaud && (selected === 'P3.0' || selected === 'P3.1');
-      const windowClocks = serial ? Math.ceil(12000000 * 12 / monitor.uartBaud()) : 80;
+      const timerOut=selected.startsWith('P3.')&&(cpu.clockMask&(1<<Number(selected[3])));
+      const serial = !timerOut&&monitor.uartBaud && (selected === 'P3.0' || selected === 'P3.1');
+      const windowClocks = serial ? Math.ceil(12000000 * 12 / monitor.uartBaud()) : Math.max(80,3*(monitor.pins[selected].period||0));
       const axis = document.querySelector('.pin-axis');
       axis.children[0].textContent = '−' + windowClocks + ' T';
       axis.children[1].textContent = '−' + Math.round(windowClocks/2);
