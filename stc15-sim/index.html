@@ -29,12 +29,14 @@
   <div class="pcb-tools">
     <button id="boardRun" class="pcb-primary">▶　运行</button>
     <button id="boardBack" title="撤回最近一次整板事件">反向单步</button>
+    <button id="addGenerator">＋ 信号发生器</button>
     <button id="boardScope">逻辑分析仪</button>
     <button id="boardStep" title="推进所有芯片到下一个指令或串口事件">▷|　单步</button>
     <button id="boardReset">↺　复位</button>
     <select id="boardSpeed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
+    <button id="signalDemo">信号示例</button>
     <button id="logicDemo">电平输入</button>
     <button id="gateDemo">半加器</button>
     <button id="trainerDemo">LCD 按键板</button>
@@ -424,6 +426,7 @@
   </div>
   <div class="scope-tools">
     <button id="addChannel">＋ 通道</button>
+    <button id="scopeSignals" hidden>数字器件</button><button id="scopeGPIO" hidden>GPIO</button>
     <button id="earlier">前移</button><button id="later">后移</button>
     <button id="scopeIn">放大</button><button id="scopeOut">缩小</button><button id="scopeFit">全览</button>
     <span class="spacer"></span><output id="scopeTime"></output>

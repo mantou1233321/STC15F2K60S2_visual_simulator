@@ -50,7 +50,7 @@
     const bubble=['not','nand','nor','xnor'].includes(p.type);
     const right=output?42:58;
     return `<rect class="outline" x="-42" y="-35" width="${right+42}" height="70"/>
-      <text class="ref" y="-47">${p.id}${p.type==='clock'?' · '+p.rate+' Hz':''}</text>
+      <text class="ref" y="-47">${p.id}${p.type==='clock'?' · '+p.rate+' Hz':p.type==='gen'?' · '+p.generator.mode.toUpperCase():''}</text>
       <text x="${labels.length?12:0}" y="5" font-size="17">${d.specs[p.type][1]}</text>
       ${labels.map((s,i)=>`<g data-socket="${i}" transform="translate(0 ${(i-(labels.length-1)/2)*20})">
       <rect x="-86" y="-10" width="70" height="20" fill="transparent"/>

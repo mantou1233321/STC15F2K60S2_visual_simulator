@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 114 unit + 160 browser](https://img.shields.io/badge/tests-114%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 119 unit + 160 browser](https://img.shields.io/badge/tests-119%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -15,9 +15,17 @@
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
 
+## 信号发生器与逻辑分析仪
+
+[打开 PWM 二分频示例](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#signals) · [参数与接线说明](stc15-sim/docs/board.md#信号发生器与逻辑分析仪)
+
+点击「＋ 信号发生器」添加方波、PWM、脉冲串或循环位序列。逻辑分析仪能直接选择发生器、逻辑门、触发器和探针，也能同时查看 GPIO。示例中 GEN1 输出 1 kHz、25% 占空比的 PWM，TFF1 在上升沿翻转，输出 500 Hz、50% 占空比的方波。
+
+![发生器、二分频器与两路 GPIO 的同步波形](stc15-sim/docs/signals.png)
+
 ## 数字器件与半加器
 
-在 PCB 工作台展开「器件库 → 逻辑门与数字器件」，可添加 17 种数字器件，包括常用逻辑门、三态缓冲器、二选一选择器、D / T 触发器和方波源。点击输出端再点输入端即可级联，也可以从属性面板选择信号源和 GPIO。
+在 PCB 工作台展开「器件库 → 逻辑门与数字器件」，可添加 18 种数字器件，包括常用逻辑门、三态缓冲器、二选一选择器、D / T 触发器和方波源。点击输出端再点输入端即可级联，也可以从属性面板选择信号源和 GPIO。
 
 [试用半加器](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#gates) · [接线与时序说明](stc15-sim/docs/board.md#数字器件与半加器)
 
@@ -218,7 +226,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 114 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 119 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -383,7 +391,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 114 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 119 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 

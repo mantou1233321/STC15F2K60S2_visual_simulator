@@ -55,6 +55,74 @@
     ins[i]=s;
     return editLogic(p,'ins',ins);
   }
+  function generatorFields(p,cfg){
+    const form=document.createElement('form');
+    form.id='generator';
+    form.innerHTML=`
+      <label>波形<select name="mode"><option value="square">方波</option><option value="pwm">PWM</option><option value="burst">脉冲串</option><option value="bits">循环位序列</option></select></label>
+      <label><span>频率 Hz</span><input name="rate" type="number" min="1" max="${Math.min(1000000,model.hz/2)}" step="any" required></label>
+      <label>占空比 %<input name="duty" type="number" min="1" max="99" step="any" required></label>
+      <label>脉冲数<input name="count" type="number" min="1" max="65535" required></label>
+      <label>位序列<input name="bits" pattern="[01]{1,128}" maxlength="128" required></label>
+      <svg viewBox="0 0 240 46" role="img" aria-label="信号预览"><path/></svg>
+      <output></output>
+      <label>启用输出<input type="checkbox" name="enabled"></label>
+      <div class="pcb-row"><button type="submit" class="pcb-primary">应用并重启</button><button type="button">查看波形</button></div>`;
+    const f=form.elements;
+    for(const k of ['mode','rate','duty','count','bits']) f[k].value=p.generator[k];
+    f.enabled.checked=p.generator.enabled;
+    const read=()=>({mode:f.mode.value,rate:f.rate.valueAsNumber,duty:f.duty.valueAsNumber,
+      count:f.count.valueAsNumber,bits:f.bits.value,enabled:f.enabled.checked});
+    const info=form.querySelector('output'), path=form.querySelector('path');
+    form.oninput=()=>{
+      const g=read(),bits=g.mode==='bits';
+      f.rate.previousElementSibling.textContent=bits?'位速率 bps':'频率 Hz';
+      f.duty.parentElement.hidden=bits||g.mode==='square';
+      f.count.parentElement.hidden=g.mode!=='burst';
+      f.bits.parentElement.hidden=!bits;
+      for(const k of ['count','bits','duty']) if(f[k].parentElement.hidden) f[k].value=p.generator[k];
+      try{
+        const {period,high}=digital.timing(read(),model.hz);
+        const n=bits?g.bits.length:4,w=232/n;
+        let d='M4 37';
+        for(let i=0;i<n;i++){
+          if(g.enabled&&(bits?g.bits[i]==='1':g.mode!=='burst'||i<g.count)){
+            if(!bits) d+='h'+(w*(1-high/period));
+            d+='V9h'+(bits?w:w*high/period);
+          }else d+='V37h'+w;
+          if(!bits) d+='V37';
+        }
+        path.setAttribute('d',d);
+        info.textContent=g.enabled?'实际 '+Number((model.hz/period).toPrecision(6))+
+          (bits?' bps · '+n+' 位循环':' Hz · '+Number((100*high/period).toFixed(2))+'%'):'关闭后输出低电平';
+      }catch(e){path.removeAttribute('d');info.textContent=e.message;}
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const g=read();
+      try{digital.timing(g,model.hz);}catch(e){hint(e.message);return;}
+      const resume=running;
+      stop();p.generator=g;p.origin=model.time;
+      for(const q of model.digital.nodes) q.history=[];
+      build();if(resume) start();
+      hint(p.id+' 已更新 · 点击逻辑分析仪查看输出');
+    };
+    form.querySelector('[type=button]').onclick=()=>STC.scope.open(model,null,model.hz,transport,p);
+    cfg.append(form);form.oninput();
+  }
+  function signalDemo(){
+    stop();
+    model=new STC.Circuit();
+    const c=model.add('U1','');
+    Object.assign(c,{type:'chip',x:845,y:310});
+    const gen={type:'gen',id:'GEN1',x:140,y:260,owner:c,ins:[],pin:'P1.0',generator:digital.generatorDefaults()};
+    parts=[c,gen,{type:'tff',id:'TFF1',x:450,y:400,owner:c,ins:['高 1','GEN1','低 0'],pin:'P1.1'}];
+    selected=gen;pending=null;
+    $('digitalLibrary').open=true;
+    build();model.advance(8*gen.timing.period);refresh();
+    hint('GEN1 · 1 kHz PWM → TFF1 二分频 · 可修改参数后运行，再点逻辑分析仪');
+    STC.scope.open(model,null,model.hz,transport,gen);
+  }
   function digitalFields(p,field,cfg){
     const choices=digital.sources(parts,p);
     digital.labels(p).forEach((s,i)=>field(s,choices,p.ins[i],v=>connectInput(p,i,v)));
@@ -63,6 +131,7 @@
       const pins=Object.keys(sheet.terminals(p.owner)).filter(n=>n.startsWith('P')).sort();
       field('输出 GPIO',['未直连',...pins],p.pin||'未直连',v=>editLogic(p,'pin',v==='未直连'?undefined:v));
     }
+    if(p.type==='gen') return generatorFields(p,cfg);
     cfg.append(({toggle:'点击器件切换 0 / 1。',clock:'仿真运行时产生 50% 占空比方波。',
       probe:'实时显示输入电平。',tri:'EN 为高时输出 A，否则为高阻。',
       mux:'S 为低选 I0，为高选 I1。',dff:'上升沿锁存 D，R 高电平清零。',
@@ -245,7 +314,7 @@ LOOP: MOV A,P1
   }
   function start() {
     if(running) return;
-    if(!model.digital?.clocks.length&&!model.chips.some(c=>c.asm?.codeBytes)) return hint('请先点击芯片，载入 A51、HEX 或 Keil 工程');
+    if(!Number.isFinite(model.digital?.next)&&!model.chips.some(c=>c.asm?.codeBytes)) return hint(model.digital?.generators.length?'请启用输出或点击应用并重启':'请先点击芯片，载入 A51、HEX 或 Keil 工程');
     if(model.checkBreaks()) return breakpoint();
     running=true;
     runState();
@@ -620,7 +689,7 @@ SAMPLE: MOV C,P3.5
       if(!model.digital?.clocks.length) return stop();
       // An otherwise blank board can still run from its square-wave sources.
       const limit=count===Infinity?4096:count;
-      for(let i=0;i<limit&&performance.now()<deadline;i++) model.tick();
+      for(let i=0;i<limit&&performance.now()<deadline;i++) if(!model.tick()){stop();refresh();break;}
       return;
     }
     if(model.checkBreaks()) return breakpoint();
@@ -754,6 +823,10 @@ SAMPLE: MOV C,P3.5
       e.preventDefault();
       if(!e.repeat) press(e.code,pad,e.code);
     });
+    $('addGenerator').onclick=()=>{$('digitalLibrary').open=true;add('gen');};
+    $('signalDemo').onclick=()=>{
+      if(confirm('打开信号发生器与二分频示例？将替换当前电路，请先保存修改。')) signalDemo();
+    };
     $('gateDemo').onclick=()=>{
       if(confirm('打开半加器示例？将替换当前电路，请先保存修改。')) gateDemo();
     };
@@ -775,7 +848,7 @@ SAMPLE: MOV C,P3.5
       for(const p of parts) if(p.type==='oled') $('screen-'+p.id).removeAttribute('data-rev');
       refresh();hint(ok?'已回退一个整板事件':'没有更早的记录');
     };
-    $('boardScope').onclick=()=>STC.scope.open(model,null,model.hz,transport);
+    $('boardScope').onclick=()=>STC.scope.open(model,null,model.hz,transport,selected?.type==='gen'?selected:null);
     $('boardStep').onclick=()=>{stop();model.tick();refresh();};
     $('boardReset').onclick=()=>{
       releaseKeys();stop();model.reset();updateKeys();refresh();pending=null;hint(label);
@@ -981,6 +1054,7 @@ SAMPLE: MOV C,P3.5
       p.ins=digital.labels(p).map((s,i)=>s==='R'?digital.constants[0]:
         i===0&&digital.source(selected)?selected.id:p.owner.id+'.P1.'+i);
       if(type==='clock') p.rate=1000;
+      if(type==='gen') p.generator=digital.generatorDefaults();
     }
     if(type==='key'){
       p.pin='P3.2';
@@ -1013,6 +1087,10 @@ SAMPLE: MOV C,P3.5
     selected=p;
     build();
     fit();
+    if(type==='gen'){
+      $('generator').scrollIntoView({block:'nearest'});
+      return hint(id+' · 在器件属性设置波形，点击输出端接线，或直接用逻辑分析仪观察');
+    }
     if(digital.has(p)) return hint(id+' · 点击端点连接，或在器件属性中选择信号源和输出引脚');
     if(rail(p)){
       const key=parts.find(q=>q.supply===id);
@@ -1023,7 +1101,7 @@ SAMPLE: MOV C,P3.5
   }
   function save() {
     const project={version:1,layout:'schematic',hz:model.hz,speed:STC.playback.speed,parts:parts.map(p=>({breaks:p.cpu?[...STC.debug.points(p.cpu).addresses]:undefined,pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
-      ins:p.ins,rate:p.rate,source:p.source,deviceName:p.type==='chip'?deviceName(p):undefined,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,pin:p.pin,supply:p.supply,bias:p.bias,down:p.down,addr:p.addr,
+      ins:p.ins,rate:p.rate,generator:p.generator,source:p.source,deviceName:p.type==='chip'?deviceName(p):undefined,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,pin:p.pin,supply:p.supply,bias:p.bias,down:p.down,addr:p.addr,
       scl:p.bus?.scl,sda:p.bus?.sda,inputs:p.device?.inputs,memory:p.device?.memory && Array.from(p.device.memory)})),
       links:model.links.map(l=>[l.from.id,l.to.id])};
     const a=document.createElement('a');
@@ -1067,6 +1145,10 @@ SAMPLE: MOV C,P3.5
       if(!next.chips.includes(owner)) throw new Error('外设芯片无效');
       if(digital.has(part)){
         if(part.pin!==undefined&&typeof part.pin!=='string') throw Error('输出引脚无效');
+        if(part.type==='gen'){
+          digital.timing(part.generator,hz);
+          ids.get(part.id).generator=part.generator;
+        }
         Object.assign(ids.get(part.id),{ins:part.ins,rate:part.rate,pin:part.pin});
       }else if(isBus(part)) {
         const {addr,memory,inputs}=part, p=ids.get(part.id);
@@ -1116,7 +1198,8 @@ SAMPLE: MOV C,P3.5
   }
   function init() {
     STC.playback.bind($('boardSpeed'),$('speed'));
-    if(location.hash==='#gates') gateDemo();
+    if(location.hash==='#signals') signalDemo();
+    else if(location.hash==='#gates') gateDemo();
     else if (location.hash==='#oled') screenDemo();
     else demo();
     bind();

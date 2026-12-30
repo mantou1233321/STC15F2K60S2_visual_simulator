@@ -1309,6 +1309,54 @@ test('数字库 · 同一仿真时刻传播级联时钟',()=>{
   clk.down=false;b.digital.update();clk.down=true;b.digital.update();eq([a.value,d.value],[0,1]);
 });
 
+function signalBoard(settings={}){
+  const b=new STC.Circuit(),c=b.add('U1','');
+  c.type='chip';
+  const p={type:'gen',id:'GEN1',ins:[],owner:c,pin:'P1.0',
+    generator:{...STC.digital.generatorDefaults(),...settings}};
+  b.digital=new STC.digital.Network(b,[c,p]);
+  b.history=new STC.debug.Timeline(b);
+  b.digital.init();
+  return {b,c,p};
+}
+test('信号发生器 · PWM 与实际引脚边沿对齐',()=>{
+  const {b,c,p}=signalBoard();
+  b.advance(36000);
+  eq(p.history.map(e=>e.t),[0,9000,12000,21000,24000,33000,36000]);
+  const pin=c.pins.pins['P1.0'];
+  eq([pin.period,pin.high],[12000,3000]);
+  eq(p.history.map(e=>e.v),[0,1,0,1,0,1,0]);
+});
+test('信号发生器 · 精确脉冲数、停止、回退和复位',()=>{
+  const {b,p}=signalBoard({mode:'burst',count:3});
+  for(let i=0;i<6;i++) ok(b.tick());
+  const before=JSON.stringify(p.history);
+  eq(p.history.filter(e=>e.v).length,3);
+  eq([p.value,b.tick()],[0,false]);
+  ok(b.history.back());eq(p.value,1);
+  ok(b.tick());eq(JSON.stringify(p.history),before);
+  b.reset();eq(p.history,[{t:0,v:0}]);eq(b.digital.next,9000);
+});
+test('信号发生器 · 循环序列按位速率输出，连续同值无伪边沿',()=>{
+  const {b,p}=signalBoard({mode:'bits',bits:'1100',rate:1000000});
+  b.advance(96);
+  eq(p.history.map(e=>[e.t,e.v]),[[0,1],[24,0],[48,1],[72,0],[96,1]]);
+});
+test('信号发生器 · 频率量化、方波与关闭输出',()=>{
+  const {b,p}=signalBoard({mode:'square',rate:700000});
+  eq(p.timing,{period:17,high:9});
+  b.advance(17000);
+  eq(p.history.at(-1),{t:17000,v:0});
+  const off=signalBoard({enabled:false});
+  eq([off.b.tick(),off.p.value],[false,0]);
+});
+test('信号发生器 · 导入参数校验',()=>{
+  for(const settings of [{rate:0},{rate:Infinity},{duty:100},{bits:'012'},{count:0},{mode:'xyz'}]){
+    let rejected=false;
+    try{signalBoard(settings);}catch(e){rejected=e.message.includes('频率');}
+    ok(rejected);
+  }
+});
 /* ========================================================================== */
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed) {

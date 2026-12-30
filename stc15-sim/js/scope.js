@@ -80,10 +80,12 @@
   }
   const $=id=>document.getElementById(id);
   const saved=new WeakMap();
-  function open(board,focus,hz,transport){
+  function open(board,focus,hz,transport,preferred){
     const dialog=$('scope'), list=board?.chips||[focus], key=board||focus.cpu;
     const now=()=>board?board.time:focus.cpu.cycles;
     const options=new Map();
+    const digital=board?.digital;
+    for(const part of digital?.nodes||[]) options.set(part.id,{part});
     for(const c of list){
       for(const pin of Object.keys(c.pins.pins)){
         if(board&&!STC.schematic.number(c,pin)) continue;
@@ -92,30 +94,46 @@
     }
     const base=focus||list[0];
     const defaults=[base.bus?.scl,base.bus?.sda,'P3.1','P3.0','P1.0','P1.1','P3.2','P3.3','P3.5','P3.7'].filter(Boolean);
-    let names=(saved.get(key)||[...new Set(defaults)].slice(0,8).map(p=>base.id+'.'+p)).filter(n=>options.has(n));
+    const gpio=[...new Set(defaults)].map(p=>base.id+'.'+p).filter(n=>options.has(n)).slice(0,8);
+    let names=(saved.get(key)||gpio).filter(n=>options.has(n));
+    const gen=preferred?.type==='gen'?preferred:digital?.generators[0];
+    function signals(){
+      const parts=[preferred,...digital.generators,...digital.nodes].filter(Boolean);
+      const outputs=parts.filter(p=>p.pin).map(p=>p.owner.id+'.'+p.pin);
+      return [...new Set([...parts.map(p=>p.id),...outputs])].slice(0,32);
+    }
+    if(!focus&&digital&&(preferred||!saved.has(key))){
+      names=signals().slice(0,12);
+    }
     if(!names.length) names=[options.keys().next().value];
     const rows=$('scopeRows'), trigger=$('triggerPin'), mode=$('protocol'), baud=$('scopeBaud');
     baud.value=base.baud||115200;
     const data=new Map();
     let frozen=null,armed=false,reason='',span=Math.max(100,Math.round(hz*0.00025)),to,from;
+    if(gen) span=gen.timing.period*(gen.generator.mode==='bits'?gen.generator.bits.length*2:6);
     let a=.25,b=.75, next='A', timer, lastRunning, lastReason;
     const number=x=>Number(x.toPrecision(5));
     const us=t=>number(t*1e6/hz)+' µs';
-    const stopCapture=()=>{for(const c of list) delete c.pins.capture;};
+    function stopCapture(){
+      for(const c of list) delete c.pins.capture;
+      if(digital) delete digital.capture;
+    }
+    function record(name,t,v){
+      if(frozen!==null&&t!==frozen) return;
+      const edges=data.get(name);
+      if(!edges) return;
+      const prev=edges.at(-1)?.v;
+      edges.push({t,v});
+      if(edges.length>4096) edges.splice(0,512);
+      if(armed&&trigger.value===name&&prev===1-v&&v===Number($('triggerEdge').value)){
+        frozen=t; armed=false;reason='已触发 · '+name;
+      }
+    }
     function subscribe(){
+      if(digital) digital.capture=record;
       for(const c of list){
         c.pins.capture={
-          edge(pin,cycles,v){
-            if(frozen!==null) return;
-            const name=c.id+'.'+pin,edges=data.get(name);
-            if(!edges) return;
-            const t=cycles+(c.epoch||0),prev=edges.at(-1)?.v;
-            edges.push({t,v});
-            if(edges.length>4096) edges.splice(0,512);
-            if(armed && trigger.value===name && prev===1-v && v===Number($('triggerEdge').value)){
-              frozen=t; armed=false;reason='已触发 · '+name;
-            }
-          },
+          edge(pin,cycles,v){record(c.id+'.'+pin,cycles+(c.epoch||0),v);},
           rewind(){data.clear();}
         };
       }
@@ -123,8 +141,8 @@
     function seed(){
       data.clear();
       for(const name of names){
-        const {c,pin}=options.get(name);
-        data.set(name,c.pins.pins[pin].history.map(e=>({t:e.cycles+(c.epoch||0),v:e.level})));
+        const {c,pin,part}=options.get(name);
+        data.set(name,part?part.history.slice():c.pins.pins[pin].history.map(e=>({t:e.cycles+(c.epoch||0),v:e.level})));
       }
     }
     function live(){
@@ -206,6 +224,9 @@
         result.textContent=desc[mode.value]+'　'+(frames.slice(-48).map(e=>us(e.t)+' '+e.text).join('   ')||'窗口内无完整帧');
       }
     }
+    $('scopeSignals').hidden=$('scopeGPIO').hidden=!digital;
+    $('scopeSignals').onclick=()=>{names=signals();rebuild();};
+    $('scopeGPIO').onclick=()=>{names=gpio.slice();rebuild();};
     $('addChannel').onclick=()=>{names.push([...options.keys()].find(n=>!names.includes(n)));rebuild();};
     $('scopeRun').onclick=()=>{if(transport.running) transport.stop();else transport.start();draw();};
     $('freeze').onclick=()=>{if(frozen!==null) live();else{armed=false;frozen=now();reason='波形已冻结';draw();}};

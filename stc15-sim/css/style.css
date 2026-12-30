@@ -636,3 +636,12 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 #digitalLibrary summary span {float:right;font-size:11px;color:var(--muted)}
 .pcb-side:has(#digitalLibrary[open]) section:has(#partConfig) {order:-1}
 .pcb-side:has(#digitalLibrary[open]) section:has(#digitalLibrary) {order:-2}
+
+#generator {margin-top:10px;border-top:1px solid var(--line)}
+#generator label:not([hidden]) {display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#generator label[hidden] {display:none}
+#generator input:not([type=checkbox]),#generator select {width:138px;padding:5px 7px;font:13px var(--mono);background:var(--control);color:var(--text);border:1px solid var(--line);border-radius:3px}
+#generator svg {display:block;margin:10px 0 4px;width:100%;background:var(--bg)}
+#generator path {stroke:var(--accent2);stroke-width:1.7;fill:none}
+#generator output {color:var(--accent);font:12px var(--mono)}
+#board #generator button {padding:7px 9px}
