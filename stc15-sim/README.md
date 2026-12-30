@@ -2,6 +2,16 @@
 
 **中文**（本文件） | [English summary](#english-summary) | [仓库首页 / Repository README](../README.md)
 
+## 数字器件与半加器
+
+在 PCB 工作台展开「器件库 → 逻辑门与数字器件」，可添加 17 种数字器件，包括常用逻辑门、三态缓冲器、二选一选择器、D / T 触发器和方波源。点击输出端再点输入端即可级联，也可以从属性面板选择信号源和 GPIO。
+
+[试用半加器](https://stc15-lab-mantou1233321.brinyfort2.chatgpt.site/#gates) · [接线与时序说明](docs/board.md#数字器件与半加器)
+
+点击两个 IN 切换输入。XOR 的和接 P1.0，AND 的进位接 P1.1。单片机程序把两位结果送到 P2，D0 显示和，D1 显示进位。
+
+![两个输入均为高时，进位灯 D1 亮](docs/gates.png)
+
 ## 从断点追到引脚波形
 
 1. **设断点**　汇编成功后，点击源码行号或运行列表的指令地址。任一芯片命中时整板暂停，目标指令尚未执行。再次点击取消，点击「断点」计数清空当前芯片的断点。
@@ -97,7 +107,7 @@ PC / SP / DPTR / PSW registers.
 - **Teaching-oriented diagnostics**: undefined symbols (including labels placed after `END`, and
   "did you mean…?" suggestions), the `80H~FFH` direct-vs-indirect trap, `MOVC`/`MOVX` confusion,
   illegal `@R2~@R7` indirect addressing, missing reset vector, etc.
-- **Tests**: 107 unit checks + 160 browser integration checks; the opcode table is cross-checked against
+- **Tests**: 114 unit checks + 160 browser integration checks; the opcode table is cross-checked against
   7 independent sources (lengths 256/256, cycles 256/256, mnemonics 256/256 — zero differences).
 - **Not emulated (by design)**: timers, UART, ADC, PCA, watchdog, interrupt dispatch, EEPROM/IAP.
 
@@ -322,7 +332,7 @@ NEXT:   ...
 ## 四、正确性怎么验证的
 
 ```bash
-node test/run-tests.mjs          # 107 项：汇编编码 + 指令语义 + 综合程序
+node test/run-tests.mjs          # 114 项：汇编编码 + 指令语义 + 综合程序
 node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -342,7 +352,7 @@ node test/cross-check-opcodes.mjs # 与外部独立指令表逐条比对（长�
    以及**页面滚动可达性**（内存面板不被裁切、滚到底能看到 F0H 行）。
 
 ```bash
-node test/run-tests.mjs    # 期望输出：通过 107 项，失败 0 项
+node test/run-tests.mjs    # 期望输出：通过 114 项，失败 0 项
 ```
 
 ---
@@ -361,7 +371,7 @@ stc15-sim/
 │   ├── cpu.js                  CPU 内核（逐条执行 + 写入追踪）
 │   └── app.js                  界面逻辑与可视化
 ├── test/
-│   ├── run-tests.mjs           107 项自动化测试
+│   ├── run-tests.mjs           114 项自动化测试
 │   ├── cross-check-opcodes.mjs 与外部指令表交叉校验
 │   ├── ui-selftest.html        浏览器集成自测页（160 项）
 │   ├── ui-shot.html            截图辅助页
@@ -399,7 +409,7 @@ stc15-sim/
    中途抛异常）、源码列被省略号截断等。
 2. **芯片数据**：SFR / 位地址 / 256 条指令表由 AI 从公开资料整理（STC 官方手册、GitHub 头文件镜像、
    Keil / Actel / Atmel / Intel 手册等 7 个来源）并脚本化交叉校验，校验结果 256/256 一致。
-3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 107 项单元测试 + 160 项浏览器自测覆盖，
+3. **未在实物芯片上验证**：语义依据文档与参考表实现，由 114 项单元测试 + 160 项浏览器自测覆盖，
    **没有与实物 STC15F2K60S2 对拍**。手册冲突项（IE2 位分配、PSW 复位值、XRAM `0700H` 分界、
    用户区最后 14 字节归属等）已在 `../research/stc15f2k60s2-memory.md` 中标注为"未证实"。
    用于课程作业、产品设计或硬件调试时，请以官方手册与实物测试为准。

@@ -625,3 +625,14 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 #scope output,#scopeDecode {font:13px/1.6 var(--mono);white-space:pre-wrap}
 #scopeDecode {max-height:90px;overflow:auto;padding:9px 16px;color:var(--accent)}
 @media(max-width:650px){.wave-row{grid-template-columns:158px minmax(0,1fr)}#scope .wave-row select{width:122px}#scope .wave-row>div{padding:2px}#scope .scope-tools{gap:5px;padding:6px}}
+
+#digitalLibrary {margin-bottom:10px}
+#digitalLibrary summary {cursor:pointer;color:var(--accent);font-size:13px;font-weight:600}
+#gateLibrary {margin-top:10px;gap:6px}
+#board #gateLibrary button {padding:7px 5px;font-size:12px}
+#pcb [data-socket]:hover circle {fill:var(--focus);r:6px}
+#pcb [data-socket] {cursor:crosshair}
+#digitalLibrary[open]+.pcb-add,#digitalLibrary:not([open]) summary span {display:none}
+#digitalLibrary summary span {float:right;font-size:11px;color:var(--muted)}
+.pcb-side:has(#digitalLibrary[open]) section:has(#partConfig) {order:-1}
+.pcb-side:has(#digitalLibrary[open]) section:has(#digitalLibrary) {order:-2}

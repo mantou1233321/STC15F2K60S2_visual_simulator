@@ -115,6 +115,7 @@ END`;
       for (const c of this.chips) this.resetChip(c);
       for (const c of this.chips) if (c.bus) for (const device of c.bus.devices.values()) device.reset();
       for (const link of this.links) link.count = 0;
+      this.digital?.init(true);
     }
     schedule(c) {
       const cpu = c.cpu;
@@ -207,13 +208,14 @@ END`;
       return this.hit;
     }
     tick(limit = Infinity,watch=false) {
-      let next = Infinity;
+      let next = this.digital?.next ?? Infinity;
       for (const c of this.chips) next = Math.min(next, c.next, c.tx?.next ?? Infinity);
       if (!Number.isFinite(next) || next > limit) return false;
       this.history?.before();
       this.time = next;
       for (const c of this.chips) if (c.tx?.next === next) this.shift(c);
       for (const c of this.chips) if (c.next === next) this.execute(c);
+      this.digital?.update();
       if(watch) this.checkBreaks();
       return true;
     }

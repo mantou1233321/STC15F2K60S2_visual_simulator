@@ -36,6 +36,7 @@
     <div class="pcb-spacer"></div>
     <span id="boardState">已暂停</span><output id="boardTime"></output>
     <button id="logicDemo">电平输入</button>
+    <button id="gateDemo">半加器</button>
     <button id="trainerDemo">LCD 按键板</button>
     <button id="oledDemo">OLED 示例</button>
     <button id="boardDemo">双机示例</button>
@@ -67,6 +68,7 @@
     <aside class="pcb-side">
       <section>
         <h2>器件库</h2>
+        <details id="digitalLibrary"><summary>逻辑门与数字器件<span>返回基础库</span></summary><div class="pcb-add" id="gateLibrary"></div></details>
         <div class="pcb-add"><button data-add="chip">＋ 单片机</button><button data-add="led">＋ LED 灯组</button><button data-add="digit">＋ 数码管</button><button data-add="key">＋ 单开关</button>
           <button data-add="vcc">＋ VCC · 高电平</button><button data-add="gnd">＋ GND · 低电平</button>
           <button data-add="lcd">＋ LCD12864</button><button data-add="pad">＋ 矩阵按键</button>
@@ -452,6 +454,7 @@
 <script src="js/playback.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>
+<script src="js/digital.js"></script>
 <script src="js/schematic.js"></script>
 <script src="js/board.js"></script>
 </body>

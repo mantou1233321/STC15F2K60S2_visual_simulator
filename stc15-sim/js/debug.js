@@ -20,7 +20,7 @@
       cpu:except(cpu,'rom','peripheral','fast','inputLow','inputHigh'),
       peripheral:cpu.peripheral && except(cpu.peripheral,'cpu'),
       pins:except(pins,'capture'),lastWrite:c.lastWrite,lastStep:c.lastStep,
-      next:c.next,rx:c.rx,
+      next:c.next,rx:c.rx,low:c.inputLow,high:c.inputHigh,
       tx:tx && {...tx,targets:tx.targets.map(t=>board.links.indexOf(t))},
       bus:bus && {state:except(bus,'chip','device','devices'),
         devices:Array.from(bus.devices,([addr,d])=>[addr,except(d),d===bus.device])}
@@ -28,6 +28,7 @@
   }
   function restore(c,s,board){
     Object.assign(c.cpu,s.cpu);
+    if(board){c.cpu.inputLow=c.inputLow=s.low;c.cpu.inputHigh=c.inputHigh=s.high;}
     if(s.peripheral) Object.assign(c.cpu.peripheral,s.peripheral,{dirty:true,lines:c.cpu.peripheral.lines});
     Object.assign(c.pins,s.pins);
     Object.assign(c,{next:s.next,rx:s.rx,lastStep:s.lastStep});
@@ -55,7 +56,7 @@
     before(solo){
       if(this.index%2048===0){
         const b=this.board;
-        this.frames.push(structuredClone({at:this.index,time:b?.time,events:b?.events,
+        this.frames.push(structuredClone({at:this.index,time:b?.time,events:b?.events,digital:b?.digital?.snapshot(),
           counts:b?.links.map(l=>l.count),chips:(b?b.chips:[solo]).map(c=>snapshot(c,b))}));
         if(this.frames.length>12) this.frames.shift();
       }
@@ -76,6 +77,7 @@
         b.links.forEach((l,k)=>l.count=f.counts[k]);
       }
       chips.forEach((c,j)=>restore(c,f.chips[j],b));
+      b?.digital?.restore(f.digital);
       this.index=f.at;
       if(this.index%2048===0) this.frames.pop();
       while((node?node.cpu.steps:this.index)<target){

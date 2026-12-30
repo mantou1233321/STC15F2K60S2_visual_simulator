@@ -1219,6 +1219,96 @@ test('开发板：DS1302 单字节读写与模拟时钟',()=>{
   reg(0x80,0x59);c.cycles+=d.hz;eq(reg(0x81),0);eq(reg(0x83),1);
 });
 
+test('数字库 · 二输入逻辑门完整真值表',()=>{
+  const table={and:'0001',or:'0111',xor:'0110',nand:'1110',nor:'1000',xnor:'1001'};
+  for(const [type,expected] of Object.entries(table)){
+    const fn=STC.digital.specs[type][3];
+    eq([fn(0,0),fn(0,1),fn(1,0),fn(1,1)].join(''),expected,type);
+  }
+  const f=t=>STC.digital.specs[t][3];
+  eq([f('not')(0),f('not')(1),f('not')('Z'),f('buf')(1)],[1,0,'Z',1]);
+  eq([f('and3')(1,1,1),f('and3')('Z',0,1),f('or3')(1,'Z',0)],[1,0,1]);
+  eq([f('mux')(1,0,0),f('mux')(1,0,1),f('tri')(1,0),f('tri')(0,1)],[1,0,'Z',0]);
+});
+function digitalBoard(){
+  const b=new STC.Circuit(), c=b.add('U1','CPL P1.0\nSJMP 0');
+  c.type='chip';
+  const parts=[c];
+  function add(type,id,ins=[],pin){
+    const p={type,id,owner:c,ins,pin};parts.push(p);return p;
+  }
+  function build(){
+    b.digital=new STC.digital.Network(b,parts);b.digital.init();
+    b.history=new STC.debug.Timeline(b);
+  }
+  return {b,c,add,build};
+}
+test('数字库 · 乱序多级级联与跨芯片 GPIO',()=>{
+  const {b,c,add,build}=digitalBoard();
+  const dest=b.add('U2','MOV A,P2\nSJMP 0');
+  const probe=add('probe','PROBE1',['NOT1']);
+  add('not','NOT1',['AND1'],'P2.2').owner=dest;
+  add('and','AND1',['U1.P1.0','高 1']);
+  build();
+  eq([probe.value,dest.pins.pins['P2.2'].level],[0,0]);
+  b.step(c);
+  eq([probe.value,dest.pins.pins['P2.2'].level],[1,1]);
+  b.step(dest);b.step(dest);b.step(dest);
+  eq(dest.cpu.getA()&4,4);
+});
+test('数字库 · 三态释放、高低冲突与低优先',()=>{
+  const {b,c,add,build}=digitalBoard();
+  const en=add('toggle','TOGGLE1');
+  add('tri','TRI1',['低 0','TOGGLE1'],'P1.2');
+  add('vcc','VCC1',[],'P1.2');
+  build();
+  eq(c.pins.pins['P1.2'].level,1);
+  en.down=true;b.digital.update();
+  eq([...b.digital.conflicts],['U1.P1.2']);eq(c.pins.pins['P1.2'].level,0);
+  en.down=false;b.digital.update();
+  eq(b.digital.conflicts.size,0);eq(c.pins.pins['P1.2'].level,1);
+});
+test('数字库 · 禁止直接及经过 GPIO 的组合反馈',()=>{
+  for(const s of ['NOT1','U1.P1.3','UNKNOWN']){
+    const {add,build}=digitalBoard();
+    add('not','NOT1',[s],'P1.3');
+    let failed=false;
+    try{build();}catch(e){failed=/反馈环|信号源不存在/.test(e.message);}
+    ok(failed);
+  }
+});
+test('数字库 · 方波精确调度、T 分频及反向重放',()=>{
+  const {b,c,add,build}=digitalBoard();
+  add('clock','CLOCK1',[],'P1.2').rate=100000;
+  const t=add('tff','TFF1',['高 1','CLOCK1','低 0'],'P1.3');
+  build();
+  b.advance(180);
+  eq(c.pins.pins['P1.2'].period,120);
+  eq([b.time,t.value,c.pins.pins['P1.3'].level],[180,0,0]);
+  ok(b.history.back());eq([t.value,c.pins.pins['P1.3'].level],[1,1]);
+  b.tick();eq([b.time,t.value],[180,0]);
+  b.reset();eq([b.time,t.value,b.digital.next],[0,0,60]);
+});
+test('数字库 · D 触发器同时采样、异步清零',()=>{
+  const {b,add,build}=digitalBoard();
+  const clk=add('toggle','TOGGLE1'),rst=add('toggle','TOGGLE2');
+  const a=add('dff','DFF1',['高 1','TOGGLE1','TOGGLE2']);
+  const d=add('dff','DFF2',['DFF1','TOGGLE1','TOGGLE2']);
+  build();
+  clk.down=true;b.digital.update();eq([a.value,d.value],[1,0]);
+  clk.down=false;b.digital.update();clk.down=true;b.digital.update();eq([a.value,d.value],[1,1]);
+  rst.down=true;b.digital.update();eq([a.value,d.value],[0,0]);
+});
+test('数字库 · 同一仿真时刻传播级联时钟',()=>{
+  const {b,add,build}=digitalBoard();
+  const clk=add('toggle','TOGGLE1');
+  const a=add('tff','TFF1',['高 1','TOGGLE1','低 0']);
+  const d=add('tff','TFF2',['高 1','TFF1','低 0']);
+  build();
+  clk.down=true;b.digital.update();eq([a.value,d.value],[1,1]);
+  clk.down=false;b.digital.update();clk.down=true;b.digital.update();eq([a.value,d.value],[0,1]);
+});
+
 /* ========================================================================== */
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed) {

@@ -1052,6 +1052,7 @@
     if (activeNode) {
       activeNode.asm = state.asm;
       circuit.resetChip(activeNode);
+      circuit.digital?.update(true);
     } else {
       state.cpu.reset();
       pins.reset(state.cpu);
