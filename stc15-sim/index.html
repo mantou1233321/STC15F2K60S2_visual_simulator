@@ -28,6 +28,8 @@
   </header>
   <div class="pcb-tools">
     <button id="boardRun" class="pcb-primary">▶　运行</button>
+    <button id="boardBack" title="撤回最近一次整板事件">反向单步</button>
+    <button id="boardScope">逻辑分析仪</button>
     <button id="boardStep" title="推进所有芯片到下一个指令或串口事件">▷|　单步</button>
     <button id="boardReset">↺　复位</button>
     <select id="boardSpeed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
@@ -180,11 +182,14 @@
     <div class="panel-code" id="runView" hidden>
     <div id="oldFirmware" class="msg msg-warn" hidden>源码已修改。当前运行的是上次载入的固件，按 Ctrl+Enter 重新构建。</div>
     <div class="controls">
+      <button id="btnBackStep" class="btn" title="Shift+F8">反向单步</button>
       <button id="btnStep" class="btn btn-primary" title="F8">单步执行</button>
       <button id="btnRun" class="btn" title="F5">连续运行</button>
       <button id="btnToCursor" class="btn" title="F10">运行到光标行</button>
       <button id="btnToEntry" class="btn" title="把 PC 设到程序第一条指令（跳过 0000H 起的空片区域）">跳到入口</button>
       <button id="btnReset" class="btn btn-ghost" title="F9">复位</button>
+      <button id="btnScope" class="btn">逻辑分析仪</button>
+      <button id="breakCount" class="btn" title="点击清除此芯片的所有断点">断点 0</button>
       <label class="speed">速度
         <select id="speed" aria-label="模拟速度" title="按当前芯片的指令数调速，实际吞吐量取决于设备"></select>
       </label>
@@ -202,7 +207,7 @@
 
     <div class="listing-wrap">
       <div class="listing-head" id="listingHead">
-        <span class="col-addr">地址</span><span class="col-bytes">机器码</span><span class="col-text">指令 / 数据</span><span class="col-src">源码</span>
+        <span class="col-addr" title="点击地址切换断点">● 地址</span><span class="col-bytes">机器码</span><span class="col-text">指令 / 数据</span><span class="col-src">源码</span>
       </div>
       <div id="listing" class="listing"></div>
     </div>
@@ -403,6 +408,29 @@
 <div id="tip" class="tip hidden"></div>
 </div>
 
+<dialog id="scope" aria-labelledby="scopeTitle">
+  <header><strong id="scopeTitle">逻辑分析仪</strong><span id="scopeStatus"></span><span class="spacer"></span>
+    <button id="scopecsv">导出 CSV</button><button id="scopevcd">导出 VCD</button>
+    <button id="scopeClose" aria-label="关闭逻辑分析仪">关闭</button></header>
+  <div class="scope-tools">
+    <button id="scopeRun" class="primary">运行仿真</button><button id="freeze">冻结波形</button>
+    <label>触发 <select id="triggerPin"></select></label>
+    <select id="triggerEdge" aria-label="触发边沿"><option value="1">上升沿</option><option value="0">下降沿</option></select>
+    <button id="arm">等待边沿</button><span class="spacer"></span>
+    <label>解码 <select id="protocol"><option value="">关闭</option><option value="uart">UART</option><option value="i2c">I²C</option><option value="spi">SPI</option></select></label>
+    <input id="scopeBaud" type="number" aria-label="波特率" min="1" value="115200" hidden>
+  </div>
+  <div class="scope-tools">
+    <button id="addChannel">＋ 通道</button>
+    <button id="earlier">前移</button><button id="later">后移</button>
+    <button id="scopeIn">放大</button><button id="scopeOut">缩小</button><button id="scopeFit">全览</button>
+    <span class="spacer"></span><output id="scopeTime"></output>
+  </div>
+  <div id="scopeRows"></div>
+  <div id="scopeDecode" hidden></div>
+  <footer><span>依次点击波形设置 <b>A</b> 和 <b>B</b> 游标</span><output id="scopeDelta"></output></footer>
+</dialog>
+
 <script src="js/opcodes.js"></script>
 <script src="js/sfr-data.js"></script>
 <script src="js/chips.js"></script>
@@ -419,6 +447,8 @@
 <script src="js/oled-demo.js"></script>
 <script src="js/project.js"></script>
 <script src="js/trainer-view.js"></script>
+<script src="js/debug.js"></script>
+<script src="js/scope.js"></script>
 <script src="js/playback.js"></script>
 <script src="js/app.js"></script>
 <script src="js/hardware.js"></script>

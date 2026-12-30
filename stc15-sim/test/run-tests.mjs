@@ -145,6 +145,68 @@ function pair() {
   return { board, a, b };
 }
 
+test('断点：整板遇到另一颗芯片的断点同步停下，继续可重复命中',()=>{
+  const b=new STC.Circuit(), a=b.add('U1','SJMP $'), c=b.add('U2','INC A\nSJMP 0');
+  STC.debug.points(c.cpu).addresses.add(1);
+  b.advance(5000,true);
+  eq([b.hit.id,c.cpu.pc,c.cpu.getA()],[c.id,1,1]);
+  ok(b.time<5000);ok(!b.checkBreaks());
+  b.advance(5000,true);
+  eq([b.hit.id,c.cpu.pc,c.cpu.getA()],[c.id,1,2]);
+});
+test('回退：重放双机串口在途帧、寄存器、RAM 和引脚',()=>{
+  const {board:b,a,b:c}=pair();
+  b.history=new STC.debug.Timeline(b);
+  const state=()=>JSON.stringify([b.time,b.links.map(l=>l.count),b.events,...[a,c].map(x=>[
+    x.cpu.pc,x.cpu.iram,x.cpu.sfr,x.cpu.cycles,x.cpu.steps,x.tx?.bit,x.next,x.pins.pins,x.rx])]);
+  b.advance(18000);
+  while(!a.tx||a.tx.bit<3) b.tick();
+  const then=state();
+  b.tick();ok(b.history.back());eq(state(),then);
+  b.step(c);const prior=state();
+  b.step(c);ok(b.history.back(c));eq(state(),prior);
+  b.reset();ok(!b.history.back(c));
+});
+test('回退：恢复 XRAM、定时器和 GPIO，能切换到新执行分支',()=>{
+  const b=new STC.Circuit(), c=b.add('U1','SETB TR0\nMOV DPTR,#10H\nMOV A,#42H\nMOVX @DPTR,A\nCPL P1.0\nSJMP $');
+  b.history=new STC.debug.Timeline(b);
+  for(let i=0;i<3;i++) b.step(c);
+  const ticks=c.cpu.sfr[0x8a];
+  b.step(c);b.step(c);eq(c.cpu.xram[16],66);
+  ok(b.history.back(c));ok(b.history.back(c));
+  eq([c.cpu.xram[16],c.cpu.sfr[0x8a],c.pins.pins['P1.0'].level],[0,ticks,1]);
+  b.step(c);eq(c.cpu.xram[16],66);
+  b.inputs(c,[['P1.0',0]]);ok(!b.history.back(c));
+});
+test('回退：保留 OLED 器件身份和总线内部状态',()=>{
+  const b=new STC.Circuit(),c=b.add('U1',STC.oledDemo);
+  const bus=c.bus=new STC.i2c.Bus(c,'P1.0','P1.1'),d=new STC.i2c.types.oled();
+  bus.devices.set(60,d);
+  b.advance(30000);
+  b.history=new STC.debug.Timeline(b);
+  for(let i=0;i<200;i++) b.step(c);
+  const snapshot=()=>JSON.stringify([bus.state,bus.byte,bus.bits,bus.history,d.ram,d.x,b.time]);
+  const before=snapshot();
+  b.step(c);ok(b.history.back(c));
+  eq(snapshot(),before);ok(bus.devices.get(60)===d);
+});
+test('逻辑分析仪：UART 8N1、I²C 地址及 ACK、SPI 模式 0、CSV/VCD',()=>{
+  const uart=[{t:0,v:1},{t:10,v:0}];
+  for(let i=0;i<8;i++) uart.push({t:20+i*10,v:(0xa5>>i)&1});
+  uart.push({t:100,v:1});
+  eq(STC.scope.decode('uart',uart,[],10,110)[0].text,'0xA5');
+  const clk=[{t:0,v:1}],data=[{t:0,v:1},{t:1,v:0}];
+  for(let i=0;i<9;i++){
+    clk.push({t:2+3*i,v:0},{t:4+3*i,v:1});
+    const v=i===8?0:(0x78>>(7-i))&1;
+    if(v!==data.at(-1).v) data.push({t:3+3*i,v});
+  }
+  eq(STC.scope.decode('i2c',clk,data,1,40)[0].text,'0x3C W ACK');
+  eq(STC.scope.decode('spi',clk,data,1,40)[0].text,'0x78');
+  const ch=[{name:'U1.P1.0',edges:uart}];
+  ok(STC.scope.serialize(ch,0,110,1e6,false).includes('10,10,0'));
+  ok(STC.scope.serialize(ch,0,110,1e6,true).includes('#10000000\n0!'));
+});
 test('PCB：双机计数回传、LED 和数码管输出', () => {
   const {board,a,b} = pair();
   board.advance(13000);

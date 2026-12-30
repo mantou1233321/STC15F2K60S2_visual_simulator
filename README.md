@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Simulator dependencies: none](https://img.shields.io/badge/simulator_dependencies-none-brightgreen.svg)
-![Tests: 98 unit + 160 browser](https://img.shields.io/badge/tests-98%20unit%20%2B%20160%20browser-blue.svg)
+![Tests: 107 unit + 160 browser](https://img.shields.io/badge/tests-107%20unit%20%2B%20160%20browser-blue.svg)
 
 **中文** | [English](#english)
 
@@ -14,6 +14,16 @@
 在浏览器里运行的 8051 / STC15F2K60S2 **指令级**汇编模拟器：写汇编 → 汇编 → **逐条执行**，
 实时可视化**指令存放地址**、**内部 RAM / XRAM / SFR / 程序 Flash 每一个格子的数据变动**，
 以及 **PC / SP / DPTR / PSW** 等寄存器。仿真部分零依赖、无构建步骤（原生 JavaScript + HTML + CSS）。
+
+## 从断点追到引脚波形
+
+1. **设断点**　汇编成功后，点击源码行号或运行列表的指令地址。任一芯片命中时整板暂停，目标指令尚未执行。再次点击取消，点击「断点」计数清空当前芯片的断点。
+2. **反向单步**　在程序窗口按 Shift+F8 回到上一条指令，或在 PCB 上按「反向单步」回到上一个仿真时刻。多颗芯片一起回退。
+3. **逻辑分析仪**　在任一窗口选择最多 32 路引脚，等待上升沿或下降沿，点击波形设置 A、B 游标。可解码 UART、I²C 和 SPI，导出当前窗口的 CSV 或 VCD。[通道设置和回退范围](stc15-sim/docs/board.md#调试与波形)
+
+![U1 在发送串口数据前命中断点](stc15-sim/docs/breakpoints.png)
+
+![逻辑分析仪的 UART 解码和双游标](stc15-sim/docs/analyzer.png)
 
 ## 直接运行 Keil 工程
 
@@ -198,7 +208,7 @@ node stc15-sim/serve.mjs 8099     # 打开 http://127.0.0.1:8099/
 ## 测试
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 98 项：汇编编码 + 指令语义 + 综合程序
+node stc15-sim/test/run-tests.mjs             # 107 项：汇编编码 + 指令语义 + 综合程序
 node stc15-sim/test/cross-check-opcodes.mjs   # 与外部权威指令表逐条比对（长度/周期/助记符）
 ```
 
@@ -363,7 +373,7 @@ The default board links two STC15 instances via UART1 (mode 1, 8N1). Click a chi
 ## Tests
 
 ```bash
-node stc15-sim/test/run-tests.mjs             # 98 checks: assembler encoding, instruction semantics, whole programs
+node stc15-sim/test/run-tests.mjs             # 107 checks: assembler encoding, instruction semantics, whole programs
 node stc15-sim/test/cross-check-opcodes.mjs   # diff against external authoritative tables
 ```
 

@@ -44,6 +44,7 @@
         if (level === pin.level) continue;
         this.lastChange = cpu.steps;
         pin.history.push({ cycles, level });
+        this.capture?.edge(name,cycles,level);
         if (pin.history.length > 82) pin.history.shift();
         if (level === 'Z' || pin.level === 'Z') {
           pin.rise = pin.fall = pin.period = null;

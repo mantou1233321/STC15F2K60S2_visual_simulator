@@ -586,3 +586,42 @@ code { font-family: var(--mono); background: var(--panel2); padding: 0 3px; bord
 #pcb [data-key].held text { fill:#202020; }
 #pcb .lcd-pixels { shape-rendering:crispEdges; }
 #board #quickKeil { color:var(--accent); }
+
+/* Executable address gutter */
+.listing-row[data-breakable] .col-addr:before,.gutter div:before,.listing-row.stopped-at .col-addr:before {
+  content:""; display:inline-block; width:9px; height:9px; margin-right:5px; border-radius:50%;
+  border:1px solid transparent; vertical-align:middle;
+}
+.listing-row[data-breakable] .col-addr:hover:before,.gutter div:hover:before {border-color:#eb5757}
+.listing-row.stopped-at .col-addr:before,.gutter div.stopped-at:before {background:#ec5353}
+.listing-row.stopped-at:not(.ispc) {background:rgba(226,65,65,.11)}
+.gutter div {cursor:pointer;white-space:nowrap}
+
+#scope {width:min(1220px,96vw);max-width:96vw;max-height:94vh;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--text);font:14px var(--zh);margin:auto;box-shadow:0 14px 58px #0005}
+#scope::backdrop {background:#0d0e1170}
+#scope header,#scope footer,.scope-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+#scope header,#scope footer {background:var(--bg2);gap:14px}
+#scope footer {justify-content:space-between;color:var(--muted)}
+#scopeTitle {font-size:18px}
+#scopeStatus,#scope footer b:first-child {color:var(--accent2)}
+#scope footer b:last-child {color:var(--warn)}
+#scope .spacer {flex:1}
+#scope button,#scope select,#scope input {border:1px solid var(--border);border-radius:4px;font:inherit;padding:6px 9px;background:var(--control);color:var(--text);cursor:pointer}
+#scope input {width:105px}
+#scope button:hover {background:var(--hover)}
+#scope button.primary {background:var(--primary);color:white}
+#scopeRows {max-height:51vh;overflow:auto;background:var(--bg)}
+.wave-row {display:grid;grid-template-columns:206px minmax(0,1fr);border-bottom:1px solid var(--line)}
+.wave-row>div {padding:4px 10px;background:var(--panel2)}
+#scope .wave-row select,#scope .wave-row button {padding:2px 6px;border-color:transparent;background:transparent;font:14px var(--mono)}
+#scope .wave-row select {width:156px}
+#scope .wave-row option {background:var(--control)}
+.wave-row small {display:block;color:var(--muted);font:12px var(--mono);padding:4px 6px}
+.wave-row svg {width:100%;height:100%;min-height:56px;cursor:crosshair;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/5% 100%}
+.wave-row path {fill:none;stroke:var(--accent2);stroke-width:1.8;vector-effect:non-scaling-stroke}
+.wave-row:nth-child(even) .wave {stroke:var(--accent)}
+.wave-row .cursorA,.wave-row .cursorB {stroke:var(--accent2);stroke-width:1;stroke-dasharray:4 3}
+.wave-row .cursorB {stroke:var(--warn)}
+#scope output,#scopeDecode {font:13px/1.6 var(--mono);white-space:pre-wrap}
+#scopeDecode {max-height:90px;overflow:auto;padding:9px 16px;color:var(--accent)}
+@media(max-width:650px){.wave-row{grid-template-columns:158px minmax(0,1fr)}#scope .wave-row select{width:122px}#scope .wave-row>div{padding:2px}#scope .scope-tools{gap:5px;padding:6px}}

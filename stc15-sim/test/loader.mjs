@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const jsDir = path.join(here, '..', 'js');
-const FILES = ['opcodes.js', 'sfr-data.js', 'chips.js', 'assembler.js', 'cpu.js', 'pins.js', 'keil.js', 'linker.js', 'trainer.js', 'circuit.js', 'i2c.js', 'oled-demo.js', 'schematic.js'];
+const FILES = ['opcodes.js', 'sfr-data.js', 'chips.js', 'assembler.js', 'cpu.js', 'pins.js', 'keil.js', 'linker.js', 'trainer.js', 'circuit.js', 'i2c.js', 'oled-demo.js', 'schematic.js','debug.js','scope.js'];
 
-const sandbox = { console };
+const sandbox = { console, structuredClone };
 vm.createContext(sandbox);
 for (const f of FILES) {
   vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), sandbox, { filename: f });

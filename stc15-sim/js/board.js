@@ -157,9 +157,18 @@
     }
   }
 
+  function breakpoint(){
+    stop();
+    const c=model.hit;
+    const msg='命中断点 · '+c.id+' · '+hex(c.cpu.pc,4)+'H';
+    hint(msg);
+    if(debugChip) STC.ui.breakpoint(msg);
+    else {select(c);refresh();}
+  }
   function start() {
     if(running) return;
     if(!model.chips.some(c=>c.asm?.codeBytes)) return hint('请先点击芯片，载入 A51、HEX 或 Keil 工程');
+    if(model.checkBreaks()) return breakpoint();
     running=true;
     runState();
     player.start();
@@ -383,7 +392,9 @@ SAMPLE: MOV C,P3.5
   function place(p) {
     $('part-'+p.id).setAttribute('transform',`translate(${p.x} ${p.y})`);
   }
-  function build() {
+  function build(keepHistory=false) {
+    model.history??=new STC.debug.Timeline(model);
+    if(!keepHistory) model.history.clear();
     releaseKeys();
     connecting=null;
     updateKeys();
@@ -519,14 +530,16 @@ SAMPLE: MOV C,P3.5
     if(!model.chips.includes(reference)||!Number.isFinite(reference.next))
       reference=model.chips.find(c=>Number.isFinite(c.next));
     if(!reference) return stop();
+    if(model.checkBreaks()) return breakpoint();
     const fast=count>100;
     if(fast) for(const c of model.chips) c.cpu.fast=true;
     try {
       if(count===Infinity){
-        do { model.advance(4096); } while(performance.now()<deadline);
+        do { model.advance(4096,true); if(model.hit) return breakpoint(); } while(performance.now()<deadline);
       }else{
         for(let i=0;i<count;i++){
-          model.step(reference);
+          model.step(reference,true);
+          if(model.hit) return breakpoint();
           if((i&255)===255 && performance.now()>=deadline) break;
         }
       }
@@ -570,7 +583,7 @@ SAMPLE: MOV C,P3.5
     STC.ui.leaveNode();
     $('debugger').hidden=true;
     $('board').hidden=false;
-    build();
+    build(true);
     window.scrollTo(0,scroll);
     debugChip=null;
     player.renderDelay=0;
@@ -603,11 +616,13 @@ SAMPLE: MOV C,P3.5
   }
   const held=new Map();
   function releaseKeys(){
+    if(held.size || model.chips.some(c=>c.cpu.peripheral?.keys.size)) model.history?.clear();
     held.clear();
     for(const c of model.chips) panel.release(c);
   }
   function press(id,p,code){
     if(held.has(id)) return;
+    model.history.clear();
     held.set(id,{p,code});
     p.owner.cpu.peripheral.press(code,true);
     if(!running){panel.paint(p);showSignals();}
@@ -615,6 +630,7 @@ SAMPLE: MOV C,P3.5
   function release(id){
     const key=held.get(id);
     if(!key) return;
+    model.history.clear();
     held.delete(id);
     if(!Array.from(held.values()).some(k=>k.p===key.p && k.code===key.code))
       key.p.owner.cpu.peripheral?.press(key.code,false);
@@ -642,6 +658,14 @@ SAMPLE: MOV C,P3.5
     $('boardFolder').onclick=()=>$('boardDirectory').click();
     $('pcb').addEventListener('lostpointercapture',e=>release(e.pointerId));
     $('boardRun').onclick=()=>{ if(running) stop(); else start(); };
+    $('boardBack').onclick=()=>{
+      stop();
+      const ok=model.history.back();
+      traceLast=busTrace=null;
+      for(const p of parts) if(p.type==='oled') $('screen-'+p.id).removeAttribute('data-rev');
+      refresh();hint(ok?'已回退一个整板事件':'没有更早的记录');
+    };
+    $('boardScope').onclick=()=>STC.scope.open(model,null,model.hz,transport);
     $('boardStep').onclick=()=>{stop();model.tick();refresh();};
     $('boardReset').onclick=()=>{
       releaseKeys();stop();model.reset();updateKeys();refresh();pending=null;hint(label);
@@ -654,6 +678,7 @@ SAMPLE: MOV C,P3.5
     };
     $('traceMode').onchange=e=>{setTrace(e.target.value);refresh();};
     $('clearTrace').onclick=()=>{
+      model.history.clear();
       if ($('traceMode').value==='i2c') {
         for(const c of model.chips) if(c.bus) c.bus.history=[];
       } else model.events=[];
@@ -722,6 +747,7 @@ SAMPLE: MOV C,P3.5
       const p=byId(group.dataset.part);
       const input=e.target.closest('[data-input]');
       if (input) {
+        model.history.clear();
         p.device.inputs^=1<<Number(input.dataset.input);
         select(p);
         refresh();
@@ -865,7 +891,7 @@ SAMPLE: MOV C,P3.5
     hint(type==='chip'?id+' 已载入回传程序，点击芯片可修改':id+' 已连接至 '+p.owner.id+'，可在属性中改接');
   }
   function save() {
-    const project={version:1,layout:'schematic',hz:model.hz,speed:STC.playback.speed,parts:parts.map(p=>({pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
+    const project={version:1,layout:'schematic',hz:model.hz,speed:STC.playback.speed,parts:parts.map(p=>({breaks:p.cpu?[...STC.debug.points(p.cpu).addresses]:undefined,pkg:p.pkg,mirror:p.mirror,lines:p.lines,id:p.id,type:p.type,x:p.x,y:p.y,
       source:p.source,deviceName:p.type==='chip'?deviceName(p):undefined,activeFile:p.activeFile,fileName:p.fileName,loaded:p.asm && !p.asm.blanked?p.loaded:null,baud:p.baud,owner:p.owner?.id,port:p.port,pin:p.pin,supply:p.supply,bias:p.bias,down:p.down,addr:p.addr,
       scl:p.bus?.scl,sda:p.bus?.sda,inputs:p.device?.inputs,memory:p.device?.memory && Array.from(p.device.memory)})),
       links:model.links.map(l=>[l.from.id,l.to.id])};
@@ -889,6 +915,11 @@ SAMPLE: MOV C,P3.5
         if(loaded!==null && typeof loaded!=='string') STC.linker.validate(loaded);
         if(!baudRates.includes(baud)) throw new Error('芯片参数错误');
         p=next.add(id,loaded || '');
+        if(part.breaks!==undefined){
+          if(!Array.isArray(part.breaks)||part.breaks.some(a=>!Number.isInteger(a)||a<0||a>65535))
+            throw Error('断点地址无效');
+          STC.debug.points(p.cpu).addresses=new Set(part.breaks);
+        }
         p.pkg=part.pkg??'LQFP44';
         if(typeof p.pkg!=='string'||!Object.hasOwn(sheet.numbers,p.pkg)) throw Error('未知芯片封装');
         p.mirror=part.mirror===true;

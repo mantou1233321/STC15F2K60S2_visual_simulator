@@ -83,6 +83,9 @@ END`;
       this.links.push({ from, to, count: 0 });
     }
     resetChip(c) {
+      this.history?.clear();
+      this.hit=null;
+      if(STC.debug) STC.debug.points(c.cpu).skip=-1;
       if (c.tx) this.abort(c);
       c.cpu.reset();
       STC.trainer.attach(c.cpu,c.trainer,this.hz);
@@ -131,6 +134,7 @@ END`;
       for(let addr=0x80;addr<256;addr++){
         if(low[addr]!== (c.inputLow?.[addr]||0) || high[addr]!== (c.inputHigh?.[addr]||0)) changed.add(addr);
       }
+      if(changed.size) this.history?.clear();
       c.cpu.inputLow=c.inputLow=low;
       c.cpu.inputHigh=c.inputHigh=high;
       for(const addr of changed) c.pins.external(c.cpu,addr,this.time-c.epoch);
@@ -198,24 +202,30 @@ END`;
       this.schedule(c);
     }
     // All nodes due at a timestamp execute together. UART completion precedes polling.
-    tick(limit = Infinity) {
+    checkBreaks() {
+      this.hit=this.chips.find(c=>Number.isFinite(c.next) && STC.debug.hit(c.cpu));
+      return this.hit;
+    }
+    tick(limit = Infinity,watch=false) {
       let next = Infinity;
       for (const c of this.chips) next = Math.min(next, c.next, c.tx?.next ?? Infinity);
       if (!Number.isFinite(next) || next > limit) return false;
+      this.history?.before();
       this.time = next;
       for (const c of this.chips) if (c.tx?.next === next) this.shift(c);
       for (const c of this.chips) if (c.next === next) this.execute(c);
+      if(watch) this.checkBreaks();
       return true;
     }
-    advance(clocks) {
+    advance(clocks,watch=false) {
       const end = this.time + clocks;
-      while (this.tick(end)) { /* drain due events */ }
+      while (this.tick(end,watch)) { if(watch && this.hit) return; }
       this.time = end;
     }
-    step(c) {
+    step(c,watch=false) {
       const before = c.cpu.steps;
       if (!Number.isFinite(c.next)) return null;
-      while (c.cpu.steps === before && this.tick()) { /* advance peers */ }
+      while (c.cpu.steps === before && this.tick(Infinity,watch)) { if(watch && this.hit) break; }
       return c.lastStep;
     }
   }

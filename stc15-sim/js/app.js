@@ -256,6 +256,7 @@
     }
     syncGutter();
     markGutterLine();
+    if(project) paintGutterBreaks();
   }
 
   function bindEditor() {
@@ -371,6 +372,7 @@
   /* ==================== 全片擦除（把 Flash 写回 FFH） ==================== */
   function chipErase() {
     if (!state.asm) { flashMsg('尚未载入程序，无需擦除', 'warn'); return; }
+    historyForView().clear();
     var asm = state.asm, limit = CHIP.data.flashBytes;
     /* 撤销快照 */
     state.lastErase = {
@@ -410,6 +412,7 @@
   function undoErase() {
     var s = state.lastErase;
     if (!s || !state.asm) return;
+    historyForView().clear();
     state.asm.rom.set(s.rom);
     state.asm.used.set(s.used);
     state.asm.blockMap = s.blockMap;
@@ -634,7 +637,7 @@
       });
     });
     var w = {
-      addr: Math.max(62, measureText(best.addr || '0000H', true) + 10),
+      addr: Math.max(78, measureText(best.addr || '0000H', true) + 26),
       bytes: Math.max(96, measureText(best.bytes || '00 00 00', true) + 10),
       text: Math.max(measureText('指令 / 数据', false) + 12, measureText(best.text || '0000H', true) + 12),
       src: Math.max(measureText('源码', false) + 12, measureText(best.src || 'MOV A,#0', true) + 12)
@@ -645,9 +648,44 @@
     wrap.style.setProperty('--c4', w.src + 'px');
   }
 
+  const points=()=>STC.debug.points(state.cpu);
+  const soloHistory=new STC.debug.Timeline();
+  const historyForView=()=>circuit?.history||soloHistory;
+  function paintBreaks(){
+    const set=points().addresses;
+    $('breakCount').textContent='断点 '+set.size;
+    $('breakCount').disabled=!set.size;
+    for(const row of state.rows||[]) if(row.dataset.breakable){
+      const on=set.has(+row.dataset.a);
+      row.classList.toggle('stopped-at',on);
+      row.firstChild.setAttribute('aria-pressed',String(on));
+    }
+    paintGutterBreaks();
+  }
+  function paintGutterBreaks(){
+    const set=points().addresses;
+    for(const line of el.gutter.querySelectorAll('.stopped-at')) line.classList.remove('stopped-at');
+    if(!state.asm?.isHex && set.size){
+      for(const item of state.asm?.listing||[]) if(item.kind==='instr'&&set.has(item.addr)&&(!item.file||item.file===project.name))
+        el.gutter.children[item.line-1]?.classList.add('stopped-at');
+    }
+  }
+  function toggleBreak(addr){
+    const p=points();
+    if(p.addresses.has(addr)) p.addresses.delete(addr);
+    else p.addresses.add(addr);
+    p.skip=-1;
+    paintBreaks();
+  }
+  function breakpoint(msg){
+    refreshNode();
+    setRunStatus(msg,'status-idle');
+    flashMsg(msg,'warn');
+  }
   function renderListing() {
     el.listing.innerHTML = '';
     state.rows = [];
+    paintBreaks();
     state.pcOrphan = null;
     rebuildByteIndex();
     if (!state.asm) {
@@ -675,6 +713,13 @@
         row.dataset.a = it.addr;
         row.dataset.len = it.kind === 'label' ? 0 : (it.bytes.length || 1);
         row.dataset.line = it.line;
+        if(it.kind==='instr'){
+          row.dataset.breakable='1';
+          const button=row.firstChild;
+          button.setAttribute('role','button');
+          button.title='切换断点 · '+addrTxt;
+          button.ondblclick=e=>e.stopPropagation();
+        }
         if (!state.asm.isHex) {
           row.title = (it.file || project.singleName)+':'+it.line+' · 双击定位源码';
           row.ondblclick = () => project.locate(it.file,it.line);
@@ -684,6 +729,7 @@
       frag.appendChild(row);
     });
     el.listing.appendChild(frag);
+    paintBreaks();
     applyColumnWidths();
     var okCount = state.asm.listing.filter(function (x) { return x.kind === 'instr'; }).length;
     el.codeInfo.textContent = state.asm.codeBytes === 0
@@ -889,18 +935,36 @@
     });
   }
 
-  function doStep() {
+  function soloStep(target){
+    soloHistory.before(target);
+    const s=target.cpu.step();
+    target.pins.step(target.cpu,s.writes);
+    applyWrites(s,target);
+    target.lastStep=s;
+    return s;
+  }
+  function reverse(){
+    pause();
+    const target=activeNode||{cpu:state.cpu,pins,lastStep:state.lastStep,lastWrite:state.lastWrite};
+    if(!historyForView().back(target,()=>soloStep(target))){
+      setRunStatus('没有更早的记录','status-idle');return;
+    }
+    state.lastStep=target.lastStep;
+    state.lastWrite=target.lastWrite;
+    if(!activeNode) soloSession=target;
+    else circuit.hit=null;
+    refreshAll();
+    setRunStatus('已回退一条 · '+hexH(state.cpu.pc,4),'status-idle');
+  }
+  function doStep(watch=false) {
     if (!state.asm) return null;
     if (activeNode) {
-      var event = circuit.step(activeNode);
+      var event = circuit.step(activeNode,watch);
       if (event) state.lastStep = event;
       return event;
     }
-    var s = state.cpu.step();
-    pins.step(state.cpu, s.writes);
-    applyWrites(s);
-    state.lastStep = s;
-    return s;
+    const target={cpu:state.cpu,pins,lastStep:state.lastStep,lastWrite:state.lastWrite};
+    return state.lastStep=soloStep(target);
   }
 
   function refreshAll() {
@@ -933,14 +997,22 @@
   // The standalone CPU has its own clock. A board chip always uses the board clock.
   let transport=null, soloSession=null;
   const soloPlayer=new STC.playback.Player((count,deadline)=>{
-    const target=soloSession, cpu=target.cpu;
+    const target=soloSession, cpu=target.cpu, pointsForSolo=STC.debug.points(cpu);
     cpu.fast=count>100;
     try {
       for(let i=0;i<count;i++){
-        const step=cpu.step();
-        target.pins.step(cpu,step.writes);
-        applyWrites(step,target);
-        target.lastStep=step;
+        if(STC.debug.hit(cpu)){
+          soloPlayer.stop();
+          if(!transport && !$('debugger').hidden) breakpoint('命中断点 · '+hexH(cpu.pc,4));
+          return;
+        }
+        soloStep(target);
+        if(pointsForSolo.addresses.has(cpu.pc)){
+          STC.debug.hit(cpu);
+          soloPlayer.stop();
+          if(!transport && !$('debugger').hidden) breakpoint('命中断点 · '+hexH(cpu.pc,4));
+          return;
+        }
         if((i&255)===255 && performance.now()>=deadline) break;
       }
     } finally { cpu.fast=false; }
@@ -956,7 +1028,7 @@
   function refreshNode(){
     const current=activeNode||soloSession;
     if(current && current.cpu===state.cpu) state.lastStep=current.lastStep;
-    showRunning((transport||soloPlayer).running);
+    if(state.running!==(transport||soloPlayer).running) showRunning((transport||soloPlayer).running);
     refreshAll();
   }
   function run() {
@@ -964,7 +1036,7 @@
     if (state.running) return;
     if(!transport) soloSession={cpu:state.cpu,pins,lastWrite:state.lastWrite,lastStep:state.lastStep};
     (transport||soloPlayer).start();
-    showRunning((transport||soloPlayer).running);
+    if((transport||soloPlayer).running) showRunning(true);
   }
   function pause(msg, kind) {
     if(state.running){
@@ -975,6 +1047,8 @@
   }
 
   function resetCpu() {
+    historyForView().clear();
+    points().skip=-1;
     if (activeNode) {
       activeNode.asm = state.asm;
       circuit.resetChip(activeNode);
@@ -1001,8 +1075,14 @@
     if (state.cursorAddr === null) { flashMsg('请先在代码清单中点击一行设置光标', 'warn'); return; }
     pause();
     var target = state.cursorAddr, guard = 0;
+    if(circuit) circuit.hit=null;
     while (state.cpu.pc !== target && guard++ < MAX_RUN_STEPS) {
-      var s = doStep();
+      var s = doStep(true);
+      if(circuit?.hit || (!circuit && STC.debug.hit(state.cpu))){
+        const c=circuit?.hit;
+        setRunStatus('命中断点 · '+(c?c.id+' ':'')+hexH((c?.cpu||state.cpu).pc,4),'status-idle');
+        break;
+      }
       if (!s) { pause(); break; }
     }
     if (guard >= MAX_RUN_STEPS) flashMsg('运行步数超限，未到达光标行', 'warn');
@@ -1097,6 +1177,7 @@
     /* 只有汇编成功才替换当前程序，避免失败时内部状态与界面不一致 */
     res.blanked = false;
     res.loadedSource=project.snapshot();
+    if(state.asm && !STC.linker.same(state.asm.loadedSource??activeNode?.loaded,res.loadedSource)) points().addresses.clear();
     state.asm = res;
     if(!activeNode && res.hz) $('pinClock').value=res.hz/1e6;
     $('targetName').textContent=(activeNode?.id||'Target 1')+' · '+(res.loadedSource?.target?.device||'STC15F2K60S2');
@@ -1270,6 +1351,7 @@
     el.btnToEntry.addEventListener('click', guard('跳到入口', function () {
       if (!state.asm || state.asm.entry === undefined) { flashMsg('请先汇编并载入程序', 'warn'); return; }
       pause();
+      historyForView().clear();
       state.cpu.pc = state.asm.entry & 0xFFFF;
       if (activeNode) circuit.schedule(activeNode);
       state.lastStep = null;
@@ -1278,9 +1360,24 @@
         (state.asm.entry !== 0 ? '（跳过了 0000H~' + hexH(state.asm.entry - 1, 4) + ' 的空片区）' : ''), 'ok');
     }));
 
+    $('btnBackStep').onclick=reverse;
+    $('breakCount').onclick=()=>{points().addresses.clear();paintBreaks();};
+    $('btnScope').onclick=()=>STC.scope.open(circuit,activeNode||{id:'CPU',cpu:state.cpu,pins},
+      circuit?.hz||Number($('pinClock').value)*1e6||12000000,
+      {get running(){return state.running;},start:run,stop:()=>pause()});
+    el.gutter.onclick=e=>{
+      if(e.target.parentNode!==el.gutter) return;
+      const line=Array.prototype.indexOf.call(el.gutter.children,e.target)+1;
+      const item=state.asm?.listing.find(x=>x.kind==='instr'&&x.line===line&&(!x.file||x.file===project.name));
+      if(!item||state.asm.isHex) return flashMsg('请点击已载入的汇编指令行。','warn');
+      if(!STC.linker.same(state.asm.loadedSource??activeNode?.loaded,project.snapshot()))
+        return flashMsg('源码已修改，请重新构建后再设断点。','warn');
+      toggleBreak(item.addr);
+    };
     el.listing.addEventListener('click', function (e) {
       var row = e.target.closest('.listing-row');
       if (!row || row.dataset.a === undefined) return;
+      if(row.dataset.breakable && e.target.closest('.col-addr')) toggleBreak(+row.dataset.a);
       state.cursorAddr = parseInt(row.dataset.a, 10);
       markCursorRow();
       refreshAll();
@@ -1302,7 +1399,7 @@
         if (!state.asm?.codeBytes) return;
         workspaceMode(true);
       }
-      if (e.key === 'F8') { e.preventDefault(); stepOnce(); }
+      if (e.key === 'F8') { e.preventDefault(); e.shiftKey ? reverse() : stepOnce(); }
       else if (e.key === 'F5') { e.preventDefault(); state.running ? pause() : run(); }
       else if (e.key === 'F9') { e.preventDefault(); pause(); resetCpu(); state.lastStep = null; refreshAll(); }
       else if (e.key === 'F10') { e.preventDefault(); runToCursor(); }
@@ -1466,7 +1563,7 @@
     el.asmStatus.className = 'status status-idle';
     setRunStatus('已停止', 'status-idle');
     updateFullBtn();
-    el.footTip.textContent = 'F8 单步 · F5 运行/暂停 · F10 运行到光标行 · F9 复位 · Ctrl+Enter 汇编 · Ctrl+Shift+F 全屏';
+    el.footTip.textContent = 'F8 单步 · Shift+F8 反向 · F5 运行/暂停 · F10 运行到光标行 · F9 复位 · Ctrl+Enter 汇编 · Ctrl+Shift+F 全屏';
     el.curEffect.textContent = '按 F8 单步执行';
     assembleAndLoad();
   }
@@ -1537,7 +1634,7 @@
     toggleFullscreen: function () { toggleFullscreen(); },
     updateFullBtn: function () { updateFullBtn(); },
     setRadix: function (r) { setRadix(r, false); },
-    bindNode, leaveNode, refreshNode,
+    bindNode, leaveNode, refreshNode, breakpoint,
     sourceSnapshot: () => project.snapshot(),
     state: state
   };
